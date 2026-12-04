@@ -44,3 +44,11 @@ required-features = ["native-serial"]
 [[bin]]
 name = "dump_eeprom"
 required-features = ["native-serial"]
+
+[[bin]]
+name = "martinius"
+required-features = ["native-serial"]
+
+[[bin]]
+name = "dump_raw"
+required-features = ["native-serial"]
