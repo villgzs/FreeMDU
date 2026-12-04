@@ -1,46 +1,3 @@
-cargo run --all-features --example find_keys
-cargo run --all-features --example find_keys
-cargo run --all-features --example find_keys
-cargo run --all-features --example Martinius
-cargo run --all-features --example find_keys
-cargo run --all-features --example find_keys
-cargo run --all-features --example find_keys
-cargo run --all-features --example find_keys
-cargo run --all-features --example find_keys
-cargo run --all-features --example find_keys
-cargo run --all-features --example find_keys
-cargo run --all-features --example find_keys
-cargo run --all-features --example find_keys
-cd usb-uart-bridge/
-cd protocol/
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example Martinius
-cargo run --all-features --example find_keys
-ls
-ls examples/
-cargo run --all-features --example felix_keys
-cargo run --all-features --example felix-keys
-cargo run --all-features --example felix_keys
-cd protocol/
-cargo run --all-features --example find_keys
-cargo run --all-features --example Martinius
-cd ..
-ls
-cd serialbridge/
-ls
 cat README.md 
 cat ../home/compile_c3_bridge.sh 
 cargo run --features esp32c3 --target riscv32imc-unknown-none-elf --release 
@@ -497,4 +454,47 @@ cargo run --features esp32c3 --target riscv32imc-unknown-none-elf --release --bi
 cargo run --features esp32c3 --target riscv32imc-unknown-none-elf --release --bin receiver
 ls -las
 cd usb-uart-bridge/
+cargo run --release --bin reactiontime -- --monitor
+cd usb-uart-bridge/
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin reactiontime -- --monitor
 cargo run --release --bin reactiontime -- --monitor

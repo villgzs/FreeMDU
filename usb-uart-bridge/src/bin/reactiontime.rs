@@ -3,7 +3,7 @@
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU8, AtomicU16, Ordering};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_executor::Spawner;
 use embassy_time::{Duration, Instant, Timer, TimeoutError};
@@ -21,6 +21,8 @@ use esp_hal::{
     Async,
 };
 use esp_backtrace as _;
+use core::fmt::Write as FmtWrite;
+use heapless::String;
 
 // Minimum LED on-time after each transmission
 const LED_MIN_ON_DURATION: Duration = Duration::from_millis(10);
@@ -28,9 +30,9 @@ const LED_MIN_ON_DURATION: Duration = Duration::from_millis(10);
 static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 /// 0 → 1 átmenet késleltetése (µs)
-static DELTA_ON: AtomicU8 = AtomicU8::new(0);
+static DELTA_ON: AtomicU16 = AtomicU16::new(0);
 /// 1 → 0 átmenet késleltetése (µs)
-static DELTA_OFF: AtomicU8 = AtomicU8::new(0);
+static DELTA_OFF: AtomicU16 = AtomicU16::new(0);
 
 #[embassy_executor::task]
 async fn led_task(mut led: Output<'static>) -> ! {
@@ -51,49 +53,53 @@ async fn toggle_task(mut pin1: Output<'static>, pin0: Input<'static>) -> ! {
 
     loop {
         if high {
-            // ========== 1 → 0 átmenet (falling edge) ==========
-            let start = Instant::now();
-            pin1.set_low();
-
-            let deadline = start + Duration::from_micros(200);
-            let mut seen = false;
-
-            while Instant::now() < deadline {
-                if pin0.is_low() {
-                    let delta = Instant::now()
-                        .duration_since(start)
-                        .as_micros()
-                        .min(255) as u8;
-                    DELTA_OFF.store(delta, Ordering::Relaxed);
-                    seen = true;
-                    break;
-                }
-            }
-            if !seen {
-                DELTA_OFF.store(255, Ordering::Relaxed); // timeout
-            }
-        } else {
             // ========== 0 → 1 átmenet (rising edge) ==========
             let start = Instant::now();
             pin1.set_high();
 
-            let deadline = start + Duration::from_micros(200);
+            let deadline = start + Duration::from_micros(4000);
             let mut seen = false;
 
             while Instant::now() < deadline {
+                pin1.set_high();
                 if pin0.is_high() {
                     let delta = Instant::now()
                         .duration_since(start)
                         .as_micros()
-                        .min(255) as u8;
+                        .min(u16::MAX as u64) as u16;   // vagy u32::MAX ha u32-re váltasz
                     DELTA_ON.store(delta, Ordering::Relaxed);
                     seen = true;
                     break;
                 }
             }
             if !seen {
-                DELTA_ON.store(255, Ordering::Relaxed); // timeout
+                DELTA_ON.store(u16::MAX / 2, Ordering::Relaxed);  // 65535 = timeout
             }
+            
+        } else {
+            // ========== 1 → 0 átmenet (falling edge) ==========
+            let start = Instant::now();
+            pin1.set_low();
+
+            let deadline = start + Duration::from_micros(4000);
+            let mut seen = false;
+
+            while Instant::now() < deadline {
+                pin1.set_low();
+                if pin0.is_low() {
+                    let delta = Instant::now()
+                        .duration_since(start)
+                        .as_micros()
+                        .min(u16::MAX as u64) as u16;   // vagy u32::MAX ha u32-re váltasz
+                    DELTA_OFF.store(delta, Ordering::Relaxed);
+                    seen = true;
+                    break;
+                }
+            }
+            if !seen {
+                DELTA_OFF.store(u16::MAX / 2, Ordering::Relaxed);  // 65535 = timeout
+            }
+            
         }
 
         high = !high;
@@ -101,63 +107,28 @@ async fn toggle_task(mut pin1: Output<'static>, pin0: Input<'static>) -> ! {
         // LED villanás
         LED_SIGNAL.signal(());
 
-        Timer::after(Duration::from_secs(1)).await;
+        Timer::after(Duration::from_millis(500)).await;
     }
 }
 
 /// Másodpercenként elküldi mindkét delta értéket az USB Serial/JTAG-on
-/// Formátum: "on:42 off:37\r\n"
 #[embassy_executor::task]
 async fn usb_tx_task(mut usb_tx: UsbSerialJtagTx<'static, Async>) -> ! {
     loop {
         let on  = DELTA_ON.load(Ordering::Relaxed);
         let off = DELTA_OFF.load(Ordering::Relaxed);
 
-        let mut buf = [0u8; 24];
-        let msg = format_deltas(&mut buf, on, off);
+        let mut s: String<40> = String::new();
+        let _ = write!(s, " on(us):{} off(us):{}\r\n", on, off);
 
-        let _ = usb_tx.write_all(msg).await;
+        let _ = usb_tx.write_all(s.as_bytes()).await;
         let _ = usb_tx.flush().await;
 
-        Timer::after(Duration::from_secs(1)).await;
+        Timer::after(Duration::from_millis(500)).await;
     }
 }
 
-/// "on:XX off:YY\r\n" formátum alloc nélkül
-fn format_deltas(buf: &mut [u8; 24], on: u8, off: u8) -> &[u8] {
-    let mut i = 0;
 
-    // " on(us):"
-    buf[i..i+8].copy_from_slice(b" on(us):");
-    i += 8;
-    i = write_u8(buf, i, on);
-
-    // " off(us):"
-    buf[i..i+9].copy_from_slice(b" off(us):");
-    i += 9;
-    i = write_u8(buf, i, off);
-
-    // "\r\n"
-    buf[i] = b'\r';
-    i += 1;
-    buf[i] = b'\n';
-    i += 1;
-
-    &buf[..i]
-}
-
-fn write_u8(buf: &mut [u8], mut i: usize, value: u8) -> usize {
-    if value >= 100 {
-        buf[i] = b'0' + value / 100;
-        i += 1;
-    }
-    if value >= 10 {
-        buf[i] = b'0' + (value / 10) % 10;
-        i += 1;
-    }
-    buf[i] = b'0' + value % 10;
-    i + 1
-}
 
 #[esp_rtos::main]
 async fn main(spawner: Spawner) {
