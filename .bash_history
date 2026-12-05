@@ -113,3 +113,31 @@ cd /usr/src/myapp/tui
 cd /usr/src/myapp/home
 cd protocol/
 cd ..
+ps
+cd protocol/
+cat README.md 
+cargo run --all-features --bin dump_raw
+cargo run --all-features --bin dump_raw
+mv id_1262_memory_dump.bin id_1262_memory_dump.bin.old1
+cargo run --all-features --bin dump_raw
+cargo run --all-features --bin dump_raw
+cargo run --all-features --bin dump_raw
+cargo run --all-features --bin dump_raw
+nano src/bin/dump_raw_eeprom.rs
+cargo run --all-features --bin dump_raw_eeprom
+mv id_1262_eeprom_dump.bin id_1262_eeprom_dump.bin.07FFF.tst1
+cargo run --all-features --bin dump_raw_eeprom
+mv id_1262_eeprom_dump.bin id_1262_eeprom_dump_W.No1.bin
+cargo run --all-features --bin dump_raw_eeprom
+mv id_1262_eeprom_dump_w.bin id_1262_eeprom_dump_W.No2.bin
+cargo run --all-features --bin dump_raw_eeprom
+cargo run --all-features --bin dump_raw
+cargo run --all-features --bin dump_raw
+cargo run --all-features --bin dump_raw
+mv id_1262_eeprom_dump_W.bin id_1262_eeprom_dump_W.No3.bin
+mv id_1262_eeprom_dump_B.bin id_1262_eeprom_dump_B.No3.bin
+cargo run --all-features --bin dump_raw -- --no-eeprom
+cargo run --all-features --bin dump_raw 
+mv id_1262_eeprom_dump_B.bin id_1262_eeprom_dump_B.No4.bin
+mv id_1262_flash_dump_000a0000_to_000fffff.bin id_1262_flash_dump_000a0000_to_000fffff.No4.bin 
+nohup cargo run --all-features --bin dump_raw &

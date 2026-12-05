@@ -66,12 +66,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     println!("Connection Successful");
 
-    // --- Flash dump (single addressing mode) ---
-    let flash_filename = format!(
-        "id_{software_id}_flash_dump_{FLASH_BASE_ADDR:08x}_to_{FLASH_FINISH_ADDR:08x}.bin"
-    );
-    dump_flash(&mut intf, &flash_filename).await?;
-
     if !args.no_eeprom {
         // --- EEPROM dump: byte addressing → _B ---
         let eeprom_filename_b = format!("id_{software_id}_eeprom_dump_B.bin");
@@ -83,6 +77,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         println!("\n=== EEPROM dump skipped (--no-eeprom) ===");
     }
+
+    // --- Flash dump (single addressing mode) ---
+    let flash_filename = format!(
+        "id_{software_id}_flash_dump_{FLASH_BASE_ADDR:08x}_to_{FLASH_FINISH_ADDR:08x}.bin"
+    );
+    dump_flash(&mut intf, &flash_filename).await?;
 
     // Print usage guide if no parameters were given
     if no_args_provided {
