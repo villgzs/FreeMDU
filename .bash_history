@@ -96,3 +96,20 @@ cd home/
 bash compile_c3_bridge.sh 
 cd protocol/
 cargo run --all-features --bin find_keys
+bash compile_c3_automqtt.sh
+bash compile_c3_bridge.sh
+bash compile_c3_proximity.sh
+bash compile_c3_standalone.sh
+bash compile_c6_automqtt.sh
+bash compile_c6_bridge.sh
+bash compile_c6_proximity.sh
+bash compile_c6_standalone.sh
+cargo run --features esp32c3 --target riscv32imc-unknown-none-elf --release --bin asciisending
+cargo run --features esp32c3 --target riscv32imc-unknown-none-elf --release --bin checkforerror
+cargo run --features esp32c3 --target riscv32imc-unknown-none-elf --release --bin proximity
+cargo run --features esp32c3 --target riscv32imc-unknown-none-elf --release --bin receiver
+cd /usr/src/myapp/protocol
+cd /usr/src/myapp/tui
+cd /usr/src/myapp/home
+cd protocol/
+cd ..
