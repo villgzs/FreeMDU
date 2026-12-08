@@ -1,23 +1,3 @@
-cat README.md 
-cat ../home/compile_c3_bridge.sh 
-cargo run --features esp32c3 --target riscv32imc-unknown-none-elf --release 
-cargo run --release --bin usb-uart-bridge-suppressor
-cargo run --release --bin usb-uart-bridge-suppressor
-ls
-ls -las
-ls src/
-mc
-cd ..
-cd usb-uart-bridge/
-ls
-cargo run --release --bin usb-uart-bridge-suppressor
-cd usb-uart-bridge/
-cargo run --release --bin usb-uart-bridge-suppressor
-cd ..
-ls
-ls -las
-cd protocol/
-ls -las
 cargo run --all-features --example Martinius
 cargo run --all-features --example Martinius
 cargo run --all-features --example Martinius
@@ -498,3 +478,23 @@ cargo run --release --bin reactiontime -- --monitor
 cargo run --release --bin reactiontime -- --monitor
 cargo run --release --bin reactiontime -- --monitor
 cargo run --release --bin reactiontime -- --monitor
+cd usb-uart-bridge/
+cargo run --release --bin reactiontime -- --monitor
+cd usb-uart-bridge/
+cat README.md 
+cargo run --release --bin reactiontime -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
+cargo run --release --bin voltage -- --monitor
