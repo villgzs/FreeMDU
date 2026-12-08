@@ -141,3 +141,37 @@ cargo run --all-features --bin dump_raw
 mv id_1262_eeprom_dump_B.bin id_1262_eeprom_dump_B.No4.bin
 mv id_1262_flash_dump_000a0000_to_000fffff.bin id_1262_flash_dump_000a0000_to_000fffff.No4.bin 
 nohup cargo run --all-features --bin dump_raw &
+ps
+ps ax
+kill 5661
+cd protocol/
+nohup cargo run --all-features --bin dump_raw &
+cd protocol/
+tail -n 20 nohup.out 
+ls -las
+diff id_1262_memory_dump.bin.old1 id_1262_flash_dump_000a0000_to_000fefff.bin 
+diff id_1262_eeprom_dump_B.bin id_1262_eeprom_dump_W.bin 
+cd protocol/
+nohup cargo run --all-features --bin dump_raw -- --no-eeprom &
+tail -f nohup.out 
+ps 
+kill 5814
+nohup cargo run --all-features --bin dump_raw -- --no-eeprom &
+tail -f nohup.out 
+ps 
+kill 5934
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+rm id_1262_flash_dump_00000000_to_00007fff.bin 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+ls
+ls -las
