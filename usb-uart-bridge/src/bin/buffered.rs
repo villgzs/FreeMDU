@@ -39,7 +39,7 @@ const UART_BAUD: u32 = 2400;
 
 /// Az UART → USB irányban alkalmazott késleltetés (ms).
 /// Állítsd a kívánt értékre.
-const DELAY_MS: u64 = 1000;
+const DELAY_US: u64 = 5;
 
 /// Egy bejegyzés a körkörös bufferben
 struct TimedByte {
@@ -195,18 +195,18 @@ async fn delayed_usb_tx_task(
             
             let elapsed = Instant::now().duration_since(timestamp);
 
-            if elapsed >= Duration::from_micros(DELAY_MS) {
+            if elapsed >= Duration::from_micros(DELAY_US) {
                 // Eltelt a késleltetés → küldjük
                 let _ = Write::write_all(&mut writer, core::slice::from_ref(&data)).await;
                 CIRC_BUF.pop();
             } else {
                 // Még nem telt el → várunk a hátralévő időt
-                let remaining = Duration::from_micros(DELAY_MS) - elapsed;
+                let remaining = Duration::from_micros(DELAY_US) - elapsed;
                 Timer::after(remaining).await;
             }
         } else {
             // Üres a buffer → kis szünet, hogy ne pörögjön feleslegesen
-            Timer::after(Duration::from_micros(100)).await;
+            Timer::after(Duration::from_micros(10)).await;
         }
     }
 }
