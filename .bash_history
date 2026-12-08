@@ -175,3 +175,47 @@ cargo run --all-features --bin dump_raw -- --no-eeprom
 cargo run --all-features --bin dump_raw -- --no-eeprom 
 ls
 ls -las
+cd usb-uart-bridge/
+cat README.md 
+cargo run --release --bin usb-uart-bridge
+cd ..
+cd home/
+ls
+bash compile_c3_bridge.sh 
+cd ..
+cd protocol/
+ls -las
+mv id_1262_flash_dump_00000000_to_00007fff.bin  id_1262_flash_dump_00000000_to_00007fff.No1.bin 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+mv id_1262_flash_dump_00000000_to_00007fff.bin  id_1262_flash_dump_00000000_to_00007fff.No2.bin 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+mv id_1262_flash_dump_00000000_to_00007fff.bin  id_1262_flash_dump_00000000_to_00007fff.No3.bin 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom 
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0xFFFF
+
+cargo run --all-features --bin dump_raw -- --no-eeprom --flash-start 0x0000 --flash-end 0x7FFF
+cargo run --all-features --bin dump_raw -- --no-eeprom 
