@@ -9,16 +9,16 @@ use std::{
 use tokio::time::{sleep, timeout};
 
 // Alapértelmezett EEPROM tartomány
-const DEFAULT_EEPROM_BASE_ADDR: u16 = 0x0000;
-const DEFAULT_EEPROM_FINISH_ADDR: u16 = 0x07FF;
+// const DEFAULT_EEPROM_BASE_ADDR: u16 = 0x0000;
+// const DEFAULT_EEPROM_FINISH_ADDR: u16 = 0x07FF;
 
 // Alapértelmezett Flash / memory tartomány
-const DEFAULT_FLASH_BASE_ADDR: u32 = 0xA0000;
-const DEFAULT_FLASH_FINISH_ADDR: u32 = 0xFFFFF;
+// const DEFAULT_FLASH_BASE_ADDR: u32 = 0xA0000;
+// const DEFAULT_FLASH_FINISH_ADDR: u32 = 0xFFFFF;
 
 const MAX_RETRIES: u32 = 3;
-const RETRY_DELAY_MS: u64 = 1000; // 1 másodperc (checksum hiba esetén)
-const QUERY_RETRY_DELAY_MS: u64 = 500; // 500 ms a software_id lekérdezések között
+const RETRY_DELAY_MS: u64 = 5000; // 1 másodperc (checksum hiba esetén)
+const QUERY_RETRY_DELAY_MS: u64 = 1000; // 500 ms a software_id lekérdezések között
 const MAX_QUERY_RETRIES: u32 = 3;
 
 #[derive(Parser, Debug)]
@@ -294,7 +294,7 @@ where
     }
 
     for addr in (start..=finish_addr).step_by(0x80) {
-        println!("Reading flash address {addr:08X}");
+        // println!("Reading flash address {addr:08X}");
 
         let data = read_flash_with_retry(intf, addr, read_key, full_key).await?;
 
@@ -318,6 +318,7 @@ where
     let mut last_err: Option<Box<dyn Error>> = None;
 
     for attempt in 1..=MAX_RETRIES {
+        println!("Reading flash address {addr:08X}");
         match intf.read_memory(addr.into()).await {
             Ok(data) => return Ok(data),
             Err(e) => {
