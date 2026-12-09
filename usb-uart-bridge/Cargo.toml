@@ -28,8 +28,16 @@ path = "./src/bin/reactiontime.rs"
 name = "voltage"
 path = "./src/bin/voltage.rs"
 
+[[bin]]
+name = "analogtest"
+path = "./src/bin/analogtest.rs"
+
+[[bin]]
+name = "gpio-adc-test"
+path = "./src/bin/gpio_adc.rs"
 
 [dependencies]
+
 esp-hal = { version = "~1.2.2", features = ["esp32c3", "log-04", "unstable"] }
 
 esp-rtos = { version = "0.4.0", features = ["embassy", "esp32c3", "log-04"] }
