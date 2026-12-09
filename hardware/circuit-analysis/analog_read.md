@@ -1,7 +1,11 @@
+Arduino scketch for testing the hardware from the analog viewpoint:
+
+```cpp
 /*
  * Board package: esp32 by Espressif Systems
  * Board package version: 3.3.12
  */
+
 /*
  * Board: ESP32C3 Dev Module
  * FQBN: esp32:esp32:esp32c3
@@ -21,13 +25,13 @@
 
 #include <Arduino.h>
 
-// Pin kiosztás
-const int OUTPUT_PIN = 1;   // GPIO1: két másodpercenként vált
-const int ADC_PIN    = 0;   // GPIO0: analóg bemenet (ADC1_CH0)
-const int LED_PIN    = 8;   // Beépített LED (a legtöbb Super Mini-n GPIO8)
+// Pin assignments
+const int OUTPUT_PIN = 1;   // GPIO1: toggles every two seconds
+const int ADC_PIN    = 0;   // GPIO0: analog input (ADC1_CH0)
+const int LED_PIN    = 8;   // Built-in LED (GPIO8 on most Super Mini boards)
 
-// A beépített LED a legtöbb Super Mini kártyán fordított logikájú
-// (LOW = világít). Ha a te kártyádon nem így van, állítsd false-ra.
+// The built-in LED is active-low on most Super Mini boards
+// (LOW = ON). Set to false if your board uses active-high logic.
 const bool LED_ACTIVE_LOW = true;
 
 const unsigned long TOGGLE_INTERVAL_MS = 2000;
@@ -39,7 +43,8 @@ unsigned long lastRead   = 0;
 
 void setOutput(bool high) {
   digitalWrite(OUTPUT_PIN, high ? HIGH : LOW);
-  // A LED kövesse a kimenet szintjét
+
+  // The LED follows the output signal level
   if (LED_ACTIVE_LOW) {
     digitalWrite(LED_PIN, high ? LOW : HIGH);
   } else {
@@ -53,9 +58,10 @@ void setup() {
   pinMode(OUTPUT_PIN, OUTPUT);
   pinMode(LED_PIN, OUTPUT);
 
-  // ADC felbontás: 12 bit (0-4095)
+  // ADC resolution: 12 bits (0-4095)
   analogReadResolution(12);
-  // 0-3,3 V körüli mérési tartomány
+
+  // Measurement range of approximately 0-3.3 V
   analogSetPinAttenuation(ADC_PIN, ADC_11db);
 
   setOutput(outputState);
@@ -64,24 +70,25 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
-  // Kimenet váltása 2 másodpercenként
+  // Toggle the output every two seconds
   if (now - lastToggle >= TOGGLE_INTERVAL_MS) {
     lastToggle = now;
     outputState = !outputState;
     setOutput(outputState);
   }
 
-  // ADC olvasás és kiírás
+  // Read and print ADC values
   if (now - lastRead >= READ_INTERVAL_MS) {
     lastRead = now;
 
     int rawValue = analogRead(ADC_PIN);
     int millivolts = analogReadMilliVolts(ADC_PIN);
 
-    Serial.printf("ADC nyers = %d | Feszultseg = %d mV (%.3f V) | Kimenet = %s\n",
+    Serial.printf("ADC raw = %d | Voltage = %d mV (%.3f V) | Output = %s\n",
                   rawValue,
                   millivolts,
                   millivolts / 1000.0,
-                  outputState ? "MAGAS" : "ALACSONY");
+                  outputState ? "HIGH" : "LOW");
   }
 }
+```
