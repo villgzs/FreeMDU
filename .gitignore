@@ -4,3 +4,4 @@ internal/
 .zed/
 *dump.bin
 compile*.sh
+.bash_history
