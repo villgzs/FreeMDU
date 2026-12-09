@@ -1,3 +1,17 @@
+/*
+Board	ESP32C3 Dev Module
+JTAG Adapter	Builtin
+USB CDC On Boot	Enabled (CDC)
+Partition Scheme	Default 4MB with spiffs
+CPU Frequency	160MHz
+Flash Mode	QIO
+Flash Frequency	80MHz
+Flash Size	4MB
+Upload Speed	921600
+Core Debug Level	None
+Erase All Flash Before Sketch Upload	Disabled
+Zigbee Mode	Disabled / Default
+*/
 #include <Arduino.h>
 
 // Pin kiosztás
