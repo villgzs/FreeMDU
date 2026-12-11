@@ -13,14 +13,14 @@ use esp_backtrace as _;
 use esp_hal::{
     gpio::Output,
     timer::timg::TimerGroup,
-    uart::{Config as UartConfig, Uart, UartRx, UartTx},
+    uart::{Config as UartConfig, Uart, Parity, UartRx, UartTx},
     usb::usb_serial_jtag::{UsbSerialJtag, UsbSerialJtagTx},
     Async,
 };
 use heapless::String;
 
 const LED_MIN_ON_DURATION: Duration = Duration::from_millis(10);
-const BAUD: u32 = 19_200;
+const BAUD: u32 = 38_400;
 const ECHO_TIMEOUT: Duration = Duration::from_millis(100);
 
 static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
@@ -146,7 +146,7 @@ async fn main(spawner: Spawner) {
 
     let uart = Uart::new(
         peripherals.UART1,
-        UartConfig::default().with_baudrate(BAUD),
+        UartConfig::default().with_baudrate(BAUD).with_parity(Parity::Even),
     )
     .unwrap()
     .with_tx(tx_pin)

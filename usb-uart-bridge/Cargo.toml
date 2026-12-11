@@ -21,6 +21,10 @@ name = "usb-uart-bridge"
 path = "./src/bin/buffered.rs"
 
 [[bin]]
+name = "usb-uart-bridge-new"
+path = "./src/bin/buffered_timeddrop.rs"
+
+[[bin]]
 name = "reactiontime"
 path = "./src/bin/reactiontime.rs"
 
