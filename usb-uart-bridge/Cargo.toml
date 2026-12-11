@@ -29,13 +29,16 @@ name = "usb-uart-bridge-new1"
 path = "./src/bin/buffered_timeddrop1.rs"
 
 [[bin]]
+name = "usb-uart-bridge-new2"
+path = "./src/bin/buffered_timeddrop2.rs"
+
+[[bin]]
 name = "reactiontime"
 path = "./src/bin/reactiontime.rs"
 
 [[bin]]
 name = "uartecho"
 path = "./src/bin/uartecho.rs"
-
 
 [dependencies]
 esp-hal = { version = "~1.2.2", features = ["esp32c3", "log-04", "unstable"] }

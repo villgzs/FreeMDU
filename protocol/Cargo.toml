@@ -69,3 +69,11 @@ required-features = ["native-serial"]
 [[example]]
 name = "felix_keys"
 required-features = ["native-serial"]
+
+[[example]]
+name = "question"
+required-features = ["native-serial"]
+
+[[example]]
+name = "question19200"
+required-features = ["native-serial"]
