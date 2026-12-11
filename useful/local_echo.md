@@ -1,4 +1,4 @@
-Mérési eredmények a Local_echo változattal:
+Mérési eredmények a Local_echo változattal illetve a T tested időtartam beállítás a timedrop változatoknál:
 |Speed(baud)|Tmax(us)|Tnorm(us)|Testimated|T tested|
 |----|----|-----|----|----|
 |2400|4596|4403 |4583 |4700 - OK  |
