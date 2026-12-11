@@ -1,3 +1,17 @@
+Mérési eredmények a Local_echo változattal:
+|Speed(baud)|Tmax(us)|Tnorm(us)|Testimated|
+|----|----|-----|----|
+|2400|4596|4403|4583|
+|9600|1310|1120|1146|
+|19200|763|575|573|
+|38400|490|300|287|
+|57600|426|209|191|
+|115200|421|117|96|
+
+A becsült időt jól közelíti a mérés.
+
+
+
 Az alábbi kód a meglévő `reactiontime.rs` mintájára készült, de GPIO-szintű jelváltás helyett **UART1**-en küld/fogad egy bájtot (TX = GPIO1, RX = GPIO0).
 
 ### Működés
