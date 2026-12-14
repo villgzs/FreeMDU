@@ -20,7 +20,7 @@ use esp_hal::{
 use heapless::String;
 
 const LED_MIN_ON_DURATION: Duration = Duration::from_millis(10);
-const BAUD: u32 = 19_200;
+const BAUD: u32 = 38_400;
 const ECHO_TIMEOUT: Duration = Duration::from_millis(100);
 
 static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();

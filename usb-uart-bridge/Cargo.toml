@@ -21,6 +21,26 @@ name = "usb-uart-bridge"
 path = "./src/bin/buffered.rs"
 
 [[bin]]
+name = "usb-uart-bridge-new"
+path = "./src/bin/buffered_timeddrop.rs"
+
+[[bin]]
+name = "usb-uart-bridge-new1"
+path = "./src/bin/buffered_timeddrop1.rs"
+
+[[bin]]
+name = "usb-uart-bridge-new2"
+path = "./src/bin/buffered_timeddrop2.rs"
+
+[[bin]]
+name = "usb-uart-bridge-living"
+path = "./src/bin/buffered_living.rs"
+
+[[bin]]
+name = "usb-uart-bridge-baudchange"
+path = "./src/bin/buffered_baudchange.rs"
+
+[[bin]]
 name = "reactiontime"
 path = "./src/bin/reactiontime.rs"
 
@@ -28,8 +48,8 @@ path = "./src/bin/reactiontime.rs"
 name = "uartecho"
 path = "./src/bin/uartecho.rs"
 
-
 [dependencies]
+embassy-futures = "0.1"
 esp-hal = { version = "~1.2.2", features = ["esp32c3", "log-04", "unstable"] }
 
 esp-rtos = { version = "0.4.0", features = ["embassy", "esp32c3", "log-04"] }
