@@ -29,7 +29,7 @@ const LED_MIN_ON_DURATION: Duration = Duration::from_millis(10);
 static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 const BUFFER_SIZE: usize = 64;
-const UART_BAUD: u32 = 9600;
+const UART_BAUD: u32 = 2400;
 
 /// Az echo-ablak (µs) az aktuális sebességhez igazítva; induláskor 2400 baudra
 // static ECHO_WINDOW_US: AtomicU32 = AtomicU32::new(4700);
@@ -65,16 +65,20 @@ static PROBE_RESPONSE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 /// A baudváltó kérés hossza (bájt)
 const SET_BAUD_FRAME_LEN: usize = 5;
 /// A baudváltás nyugtája
-const BAUD_ACK_BYTE: u8 = 0x00;
+// const BAUD_ACK_BYTE: u8 = 0x00;
+
+/// Ez lefedi a készülék nyugtájának (0x00) megérkezését.
+const WAIT_MULTIPLIER: u32 = 4;
+
 /// Biztonsági várakozás a baudváltás után: ennyi ideig nem megy adat az UART1 TX felé
 const BAUD_SAFETY: Duration = Duration::from_micros(1_000);
 /// Ennyi ideig várunk a nyugtára; ha nem jön, nincs baudváltás (nehogy végleg blokkoljon)
-const BAUD_ACK_TIMEOUT: Duration = Duration::from_millis(100);
+// const BAUD_ACK_TIMEOUT: Duration = Duration::from_millis(100);
 
 /// Igaz, ha a baudváltó kérés kiment, és a nyugtára várunk
-static BAUD_PENDING: AtomicBool = AtomicBool::new(false);
+// static BAUD_PENDING: AtomicBool = AtomicBool::new(false);
 /// Jelzés az uart_rx_task-tól: megjött a nyugta
-static BAUD_ACK: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+// static BAUD_ACK: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 struct TimedByte {
     data: u8,
@@ -255,25 +259,42 @@ fn apply_baud_change(writer: &mut esp_hal::uart::UartTx<'static, Async>, new_bau
     }
     // Hiba esetén a régi sebesség marad érvényben, és az echo-ablak sem változik
 
-    BAUD_PENDING.store(false, Ordering::Release);
-    BAUD_ACK.reset();
+    // BAUD_PENDING.store(false, Ordering::Release);
+    // BAUD_ACK.reset();
 }
 
+// async fn baud_change_handshake(
+//     writer: &mut esp_hal::uart::UartTx<'static, Async>,
+//     new_baud: u32,
+// ) {
+//     let acked = with_timeout(BAUD_ACK_TIMEOUT, BAUD_ACK.wait()).await.is_ok();
+// 
+//     if acked {
+//         apply_baud_change(writer, new_baud);
+//         Timer::after(BAUD_SAFETY).await; // 1000 µs ráhagyás
+//     } else {
+//         BAUD_PENDING.store(false, Ordering::Release);
+//         BAUD_ACK.reset();
+//     }
+// 
+//     mark_activity();
+// }
+
+/// Várakozás WAIT_MULTIPLIER * echo-ablak ideig (a készülék nyugtája ez alatt megérkezik
+/// és visszamegy az USB felé), majd baudváltás és biztonsági idő.
+/// Amíg ez fut, a task nem olvas az USB-ről, így az USB-adat a hardveres FIFO-ban vár.
 async fn baud_change_handshake(
     writer: &mut esp_hal::uart::UartTx<'static, Async>,
     new_baud: u32,
 ) {
-    let acked = with_timeout(BAUD_ACK_TIMEOUT, BAUD_ACK.wait()).await.is_ok();
+    // A régi sebességhez tartozó echo-ablakkal számolunk (a váltás még nem történt meg)
+    let wait_us = ECHO_WINDOW_US.load(Ordering::Relaxed) as u64 * WAIT_MULTIPLIER as u64;
+    Timer::after(Duration::from_micros(wait_us)).await;
 
-    if acked {
-        apply_baud_change(writer, new_baud);
-        Timer::after(BAUD_SAFETY).await; // 1000 µs ráhagyás
-    } else {
-        BAUD_PENDING.store(false, Ordering::Release);
-        BAUD_ACK.reset();
-    }
+    apply_baud_change(writer, new_baud);
+    Timer::after(BAUD_SAFETY).await; // 1000 µs ráhagyás
 
-    mark_activity();
+    mark_activity(); // az idle-számláló innen indul újra
 }
 
 /// Nyugta megvárása, baudváltás, biztonsági idő.
@@ -405,11 +426,12 @@ async fn usb_to_uart_task(
 
                     if let Some(baud) = set_baud {
                         if i + 1 == SET_BAUD_FRAME_LEN {
-                            BAUD_ACK.reset();
-                            BAUD_PENDING.store(true, Ordering::Release);
                             baud_change_handshake(&mut writer, baud).await;
                         }
                     }
+
+
+
                 }
             }
 
@@ -473,12 +495,8 @@ async fn uart_rx_task(mut reader: esp_hal::uart::UartRx<'static, Async>) {
                     }
                 }
 
-                // Baudváltás nyugtája: jelzés a usb_to_uart_task-nak.
-                // A bájt ettől még továbbmegy a hostnak is.
-                if BAUD_PENDING.load(Ordering::Acquire) && byte[0] == BAUD_ACK_BYTE {
-                    BAUD_ACK.signal(());
-                }
 
+                
                 let _ = CIRC_BUF.push(byte[0], now);
             }
             _ => {}
