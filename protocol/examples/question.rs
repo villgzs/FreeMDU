@@ -35,7 +35,7 @@ async fn commtest(path: &str) -> Result<(Interface<Port>, BaudRate), Box<dyn Err
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;            
 
     println!("Trying to speed up...");
-    for i in 0..10 {
+    for i in 0..3 {
         println!("~~~ QUERY {} ~~~", i + 1);
 
         match timeout(
@@ -98,7 +98,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     println!("- Connection Successful");  
 
-    // intf.set_baud_rate(BaudRate::Baud9600).await?;  
+    intf.set_baud_rate(BaudRate::Baud9600).await?;  
 
     println!("- Baudrate set to 9600 baud.");  
 
@@ -114,6 +114,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
             Interface::new(port)
         }
     };
+
+    println!("- Software ID: {}", intf.query_software_id().await?);
+    
+    intf.unlock_read_access(0xbde7).await?;
+    intf.unlock_full_access(0x902f).await?;    
+    
+    println!("- Max baud rate: {:?}", intf.query_max_baud_rate().await? );
+
+    println!("- Connection Successful");  
+
+    intf.set_baud_rate(BaudRate::Baud2400).await?;  
+
+    println!("- Baudrate set to 2400 baud.");  
 
 
     Ok(())

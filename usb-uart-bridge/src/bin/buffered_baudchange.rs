@@ -165,7 +165,27 @@ async fn led_task(mut led: Output<'static>) -> ! {
 }
 
 /// Egy bájt ideje (µs): 11 bit (start + 8 adat + paritás + stop)
+// fn echo_window_for(baud: u32) -> u32 {
+//     11_000_000 / baud + ECHO_MARGIN_US
+// }
+/// Echo-ablak (µs) baudonként, táblázatosan: (baud, ablak)
+const ECHO_WINDOWS: [(u32, u32); 7] = [
+    (2400, 4700),
+    (9600, 1200),
+    (19200, 590),
+    (38400, 310),
+    (57600, 210),
+    (76800, 170),
+    (115_200, 120),
+];
+
 fn echo_window_for(baud: u32) -> u32 {
+    for (b, window) in ECHO_WINDOWS {
+        if b == baud {
+            return window;
+        }
+    }
+    // Táblázatban nem szereplő sebességnél: egy bájt ideje + ráhagyás
     11_000_000 / baud + ECHO_MARGIN_US
 }
 
@@ -209,11 +229,11 @@ fn detect_set_baud(data: &[u8]) -> Option<u32> {
 }
 
 /// A baudváltás végrehajtása. EGYELŐRE ÜRES: csak a jelzőket állítja alaphelyzetbe.
-fn apply_baud_change(_new_baud: u32) {
-    // TODO: UART1 baudrate átállítása (és az időzítések igazítása)
-    BAUD_PENDING.store(false, Ordering::Release);
-    BAUD_ACK.reset();
-}
+// fn apply_baud_change(_new_baud: u32) {
+//     // TODO: UART1 baudrate átállítása (és az időzítések igazítása)
+//     BAUD_PENDING.store(false, Ordering::Release);
+//     BAUD_ACK.reset();
+// }
 
 /// A baudváltás végrehajtása: UART1 átállítása, echo-ablak igazítása, jelzők alaphelyzetbe
 fn apply_baud_change(writer: &mut esp_hal::uart::UartTx<'static, Async>, new_baud: u32) {
@@ -511,13 +531,12 @@ async fn main(spawner: Spawner) {
     let usb = UsbSerialJtag::new(peripherals.USB_DEVICE).into_async();
     let (usb_rx, usb_tx) = usb.split();
 
-    let uart_config = UartConfig::default()
-        .with_baudrate(UART_BAUD)
-        .with_parity(Parity::Even);
+    // let uart_config = UartConfig::default()
+    //     .with_baudrate(UART_BAUD)
+    //     .with_parity(Parity::Even);
 
     // let uart = Uart::new(peripherals.UART1, uart_config)
     let uart = Uart::new(peripherals.UART1, uart_config(UART_BAUD))
-        .unwrap()
         .unwrap()
         .with_rx(InputSignal::from(peripherals.GPIO0).with_input_inverter(true))
         .with_tx(OutputSignal::from(peripherals.GPIO1).with_output_inverter(true))
