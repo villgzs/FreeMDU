@@ -98,7 +98,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     println!("- Connection Successful");  
 
-    intf.set_baud_rate(BaudRate::Baud9600).await?;  
+    // intf.set_baud_rate(BaudRate::Baud9600).await?;  
 
     println!("- Baudrate set to 9600 baud.");  
 

@@ -30,7 +30,13 @@ static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 const BUFFER_SIZE: usize = 64;
 const UART_BAUD: u32 = 2400;
-const ECHO_WINDOW_US: u32 = 4700;
+// const ECHO_WINDOW_US: u32 = 4700;
+
+/// Az echo-ablak (µs) az aktuális sebességhez igazítva; induláskor 2400 baudra
+static ECHO_WINDOW_US: AtomicU32 = AtomicU32::new(4700);
+/// Ráhagyás az echo-ablakban egy bájt ideje fölött (µs)
+const ECHO_MARGIN_US: u32 = 120;
+
 // const DELAY_US: u64 = 5;
 const DELAY: Duration = Duration::from_micros(5);
 
@@ -83,6 +89,8 @@ static LAST_ACTIVITY_US: AtomicU32 = AtomicU32::new(0);
 static LAST_PROBE_US: AtomicU32 = AtomicU32::new(0);
 // ÚJ: volt-e már probe (hogy a 0 kezdőérték ne okozzon téves eldobást bootkor)
 static PROBE_STARTED: AtomicBool = AtomicBool::new(false);
+
+
 
 #[inline]
 fn now_us() -> u32 {
@@ -156,9 +164,30 @@ async fn led_task(mut led: Output<'static>) -> ! {
     }
 }
 
+/// Egy bájt ideje (µs): 11 bit (start + 8 adat + paritás + stop)
+fn echo_window_for(baud: u32) -> u32 {
+    11_000_000 / baud + ECHO_MARGIN_US
+}
+
+/// Az UART1 beállítása adott sebességgel (a paritás változatlan)
+fn uart_config(baud: u32) -> UartConfig {
+    UartConfig::default()
+        .with_baudrate(baud)
+        .with_parity(Parity::Even)
+}
+
 /// Baudváltó kérés felismerése: [cmd, param_lo, param_hi, len, checksum]
 fn detect_set_baud(data: &[u8]) -> Option<u32> {
     if data.len() < SET_BAUD_FRAME_LEN {
+        return None;
+    }
+
+    // A checksum az első 4 bájt összege
+    let sum = data[0]
+        .wrapping_add(data[1])
+        .wrapping_add(data[2])
+        .wrapping_add(data[3]);
+    if sum != data[4] {
         return None;
     }
 
@@ -186,22 +215,50 @@ fn apply_baud_change(_new_baud: u32) {
     BAUD_ACK.reset();
 }
 
-/// Nyugta megvárása, baudváltás, biztonsági idő.
-/// Amíg ez fut, a task nem olvas az USB-ről, így az USB-adat a hardveres FIFO-ban vár.
-async fn baud_change_handshake(new_baud: u32) {
+/// A baudváltás végrehajtása: UART1 átállítása, echo-ablak igazítása, jelzők alaphelyzetbe
+fn apply_baud_change(writer: &mut esp_hal::uart::UartTx<'static, Async>, new_baud: u32) {
+    if writer.apply_config(&uart_config(new_baud)).is_ok() {
+        ECHO_WINDOW_US.store(echo_window_for(new_baud), Ordering::Relaxed);
+    }
+    // Hiba esetén a régi sebesség marad érvényben, és az echo-ablak sem változik
+
+    BAUD_PENDING.store(false, Ordering::Release);
+    BAUD_ACK.reset();
+}
+
+async fn baud_change_handshake(
+    writer: &mut esp_hal::uart::UartTx<'static, Async>,
+    new_baud: u32,
+) {
     let acked = with_timeout(BAUD_ACK_TIMEOUT, BAUD_ACK.wait()).await.is_ok();
 
     if acked {
-        apply_baud_change(new_baud);
+        apply_baud_change(writer, new_baud);
         Timer::after(BAUD_SAFETY).await; // 1000 µs ráhagyás
     } else {
-        // Nem jött nyugta: nincs baudváltás, csak a jelzőket állítjuk vissza
         BAUD_PENDING.store(false, Ordering::Release);
         BAUD_ACK.reset();
     }
 
-    mark_activity(); // az idle-számláló innen indul újra
+    mark_activity();
 }
+
+/// Nyugta megvárása, baudváltás, biztonsági idő.
+/// Amíg ez fut, a task nem olvas az USB-ről, így az USB-adat a hardveres FIFO-ban vár.
+// async fn baud_change_handshake(new_baud: u32) {
+//     let acked = with_timeout(BAUD_ACK_TIMEOUT, BAUD_ACK.wait()).await.is_ok();
+// 
+//     if acked {
+//         apply_baud_change(new_baud);
+//         Timer::after(BAUD_SAFETY).await; // 1000 µs ráhagyás
+//     } else {
+//         // Nem jött nyugta: nincs baudváltás, csak a jelzőket állítjuk vissza
+//         BAUD_PENDING.store(false, Ordering::Release);
+//         BAUD_ACK.reset();
+//     }
+// 
+//     mark_activity(); // az idle-számláló innen indul újra
+// }
 
 // ÚJ: egy bájt kiküldése UART1 TX-en (echo-szűrő flagekkel)
 async fn write_byte(writer: &mut esp_hal::uart::UartTx<'static, Async>, byte: u8) -> bool {
@@ -305,11 +362,19 @@ async fn usb_to_uart_task(
 
                     // A baudváltó kérés utolsó bájtja is kiment: nyugtára várunk,
                     // és a következő bájt csak a baudváltás után mehet
+                    // if let Some(baud) = set_baud {
+                    //     if i + 1 == SET_BAUD_FRAME_LEN {
+                    //         BAUD_ACK.reset();
+                    //         BAUD_PENDING.store(true, Ordering::Release);
+                    //         baud_change_handshake(baud).await;
+                    //     }
+                    // }
+
                     if let Some(baud) = set_baud {
                         if i + 1 == SET_BAUD_FRAME_LEN {
                             BAUD_ACK.reset();
                             BAUD_PENDING.store(true, Ordering::Release);
-                            baud_change_handshake(baud).await;
+                            baud_change_handshake(&mut writer, baud).await;
                         }
                     }
                 }
@@ -343,8 +408,13 @@ async fn uart_rx_task(mut reader: esp_hal::uart::UartRx<'static, Async>) {
 
                 let now32 = now.as_micros() as u32;
 
+                // let elapsed = now32.wrapping_sub(LAST_TX_US.load(Ordering::Relaxed));
+                // if elapsed <= ECHO_WINDOW_US {
+                //     continue;
+                // }
+
                 let elapsed = now32.wrapping_sub(LAST_TX_US.load(Ordering::Relaxed));
-                if elapsed <= ECHO_WINDOW_US {
+                if elapsed <= ECHO_WINDOW_US.load(Ordering::Relaxed) {
                     continue;
                 }
 
@@ -375,8 +445,6 @@ async fn uart_rx_task(mut reader: esp_hal::uart::UartRx<'static, Async>) {
                 if BAUD_PENDING.load(Ordering::Acquire) && byte[0] == BAUD_ACK_BYTE {
                     BAUD_ACK.signal(());
                 }
-
-                let _ = CIRC_BUF.push(byte[0], now);
 
                 let _ = CIRC_BUF.push(byte[0], now);
             }
@@ -447,7 +515,9 @@ async fn main(spawner: Spawner) {
         .with_baudrate(UART_BAUD)
         .with_parity(Parity::Even);
 
-    let uart = Uart::new(peripherals.UART1, uart_config)
+    // let uart = Uart::new(peripherals.UART1, uart_config)
+    let uart = Uart::new(peripherals.UART1, uart_config(UART_BAUD))
+        .unwrap()
         .unwrap()
         .with_rx(InputSignal::from(peripherals.GPIO0).with_input_inverter(true))
         .with_tx(OutputSignal::from(peripherals.GPIO1).with_output_inverter(true))
