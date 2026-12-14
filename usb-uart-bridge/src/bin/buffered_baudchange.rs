@@ -95,7 +95,8 @@ static LAST_PROBE_US: AtomicU32 = AtomicU32::new(0);
 // ÚJ: volt-e már probe (hogy a 0 kezdőérték ne okozzon téves eldobást bootkor)
 static PROBE_STARTED: AtomicBool = AtomicBool::new(false);
 
-
+/// Diagnosztika (ideiglenes): 0 = nincs, b'D' = keret felismerve, b'A' = apply_config OK, b'E' = apply_config hiba
+static DIAG: AtomicU8 = AtomicU8::new(0);
 
 #[inline]
 fn now_us() -> u32 {
@@ -253,15 +254,22 @@ fn detect_set_baud(data: &[u8]) -> Option<u32> {
 // }
 
 /// A baudváltás végrehajtása: UART1 átállítása, echo-ablak igazítása, jelzők alaphelyzetbe
+// fn apply_baud_change(writer: &mut esp_hal::uart::UartTx<'static, Async>, new_baud: u32) {
+//    if writer.apply_config(&uart_config(new_baud)).is_ok() {
+//        ECHO_WINDOW_US.store(echo_window_for(new_baud), Ordering::Relaxed);
+//    }
+//}
+
 fn apply_baud_change(writer: &mut esp_hal::uart::UartTx<'static, Async>, new_baud: u32) {
     if writer.apply_config(&uart_config(new_baud)).is_ok() {
         ECHO_WINDOW_US.store(echo_window_for(new_baud), Ordering::Relaxed);
+        DIAG.store(b'A', Ordering::Relaxed);
+    } else {
+        DIAG.store(b'E', Ordering::Relaxed);
     }
-    // Hiba esetén a régi sebesség marad érvényben, és az echo-ablak sem változik
-
-    // BAUD_PENDING.store(false, Ordering::Release);
-    // BAUD_ACK.reset();
 }
+
+
 
 // async fn baud_change_handshake(
 //     writer: &mut esp_hal::uart::UartTx<'static, Async>,
@@ -430,8 +438,10 @@ async fn usb_to_uart_task(
                         }
                     }
 
-
-
+                    let set_baud = detect_set_baud(&buf[..n]);
+                    if set_baud.is_some() {
+                        DIAG.store(b'D', Ordering::Relaxed);
+                    }
                 }
             }
 
@@ -524,6 +534,12 @@ async fn delayed_usb_tx_task(
                 Timer::after(DELAY - elapsed).await;
             }
         } else {
+
+            let d = DIAG.load(Ordering::Relaxed);
+            if d != 0 {
+                DIAG.store(0, Ordering::Relaxed);
+                let _ = Write::write_all(&mut writer, core::slice::from_ref(&d)).await;
+            }
             Timer::after(Duration::from_micros(10)).await;
         }
     }
