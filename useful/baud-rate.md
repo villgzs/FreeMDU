@@ -1,3 +1,16 @@
+| clk | baud | frame time |
+|----|----|----|
+|11600000|	2400|	4 833,33|
+|11600000|	9600|	1 208,33|
+|11600000|	19200|	604,17|
+|11600000|	38400|	302,08|
+|11600000|	57600|	201,39|
+|11600000|	76800|	151,04|
+|11600000|	115200|	100,69|
+<img width="256" height="120" alt="image" src="https://github.com/user-attachments/assets/4f2b8692-0d3e-47d2-9ac7-161482718aba" />
+
+
+
 Van egy időtartam a forgalom mentes időszakra, amit ha átlépünk, akkor a mosógép (slave) lezárja a kommunikációt és újból kell kezdeményezni. A kezdeményezés mindig 2400 baud sebességgel történik. Ha ilyen time-out történik, vissza kell állnia a bridge-nek a 2400-as sebességre. A nagyobb sebesség beállítása kizárólag a kapcsolat kezdeményezésekor fogadható el. Tehát ahogy a protocol szerint felépül a kapcsolat, akkor az ebben az üzenetsorban megjelenő bitsebesség váltást szabad csak a bridge-nek saját magára is értelmeznie. A kapcsolat felépítésének lépéseit meg kell nézni a freemdu implementációjában, de nagyjóból a megszólítás, id lekérés, unlock - és itt jön be a lehetséges maximális baud lekérdezése, majd ez alapján a beállítsa. Ha ezzel kezdődik a párbeszéd a host és a slave között, akkor a bridge átállhat a készüléktől kért baud-ra. A magasabb sebesség beállítás után már nem kell figyelni a fogalmat, csak továbbítani az optical port felé, további baud állítást nem engedünk meg. Újabb beállításra (baud sebesség állításra) csak a time-out letelte után lenne lehetőség, amikor újból a 2400 baud sebességgel kezdeményezi a host a kapcsolatot a slave-vel. A time-out leteltével a bridge visszaáll a 2400 baud sebességre.
 
 ---
