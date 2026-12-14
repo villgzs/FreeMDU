@@ -29,11 +29,12 @@ const LED_MIN_ON_DURATION: Duration = Duration::from_millis(10);
 static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 const BUFFER_SIZE: usize = 64;
-const UART_BAUD: u32 = 2400;
-// const ECHO_WINDOW_US: u32 = 4700;
+const UART_BAUD: u32 = 9600;
 
 /// Az echo-ablak (µs) az aktuális sebességhez igazítva; induláskor 2400 baudra
-static ECHO_WINDOW_US: AtomicU32 = AtomicU32::new(4700);
+// static ECHO_WINDOW_US: AtomicU32 = AtomicU32::new(4700);
+/// Az echo-ablak (µs) az aktuális sebességhez igazítva; induláskor a UART_BAUD-hoz
+static ECHO_WINDOW_US: AtomicU32 = AtomicU32::new(echo_window_for(UART_BAUD));
 /// Ráhagyás az echo-ablakban egy bájt ideje fölött (µs)
 const ECHO_MARGIN_US: u32 = 120;
 
@@ -179,11 +180,23 @@ const ECHO_WINDOWS: [(u32, u32); 7] = [
     (115_200, 120),
 ];
 
-fn echo_window_for(baud: u32) -> u32 {
-    for (b, window) in ECHO_WINDOWS {
-        if b == baud {
-            return window;
+// fn echo_window_for(baud: u32) -> u32 {
+//     for (b, window) in ECHO_WINDOWS {
+//         if b == baud {
+//             return window;
+//         }
+//     }
+//     // Táblázatban nem szereplő sebességnél: egy bájt ideje + ráhagyás
+//      11_000_000 / baud + ECHO_MARGIN_US
+// }
+
+const fn echo_window_for(baud: u32) -> u32 {
+    let mut i = 0;
+    while i < ECHO_WINDOWS.len() {
+        if ECHO_WINDOWS[i].0 == baud {
+            return ECHO_WINDOWS[i].1;
         }
+        i += 1;
     }
     // Táblázatban nem szereplő sebességnél: egy bájt ideje + ráhagyás
     11_000_000 / baud + ECHO_MARGIN_US
