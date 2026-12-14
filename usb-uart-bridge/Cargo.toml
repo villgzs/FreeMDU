@@ -49,6 +49,7 @@ name = "uartecho"
 path = "./src/bin/uartecho.rs"
 
 [dependencies]
+embassy-futures = "0.1"
 esp-hal = { version = "~1.2.2", features = ["esp32c3", "log-04", "unstable"] }
 
 esp-rtos = { version = "0.4.0", features = ["embassy", "esp32c3", "log-04"] }

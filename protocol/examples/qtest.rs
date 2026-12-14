@@ -78,11 +78,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    // 2. baudváltás: 9600
+    // 2. baudváltás: 19200
     println!("=== 2400 failed, trying 9600 baud ===");
-    change_baud(&mut intf, BaudRate::Baud9600, "9600").await;
+    change_baud(&mut intf, BaudRate::Baud19200, "19200").await;
     if query_id_rounds(&mut intf).await {
-        println!("Result: OK (9600 baud)");
+        println!("Result: OK (19200 baud)");
         return Ok(());
     }
 
