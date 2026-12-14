@@ -5,3 +5,4 @@ internal/
 esp32bridge/
 serialbridge/
 *_dump*.*
+.bash_history
