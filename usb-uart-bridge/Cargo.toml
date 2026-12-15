@@ -41,6 +41,14 @@ name = "usb-uart-bridge-baudchange"
 path = "./src/bin/buffered_baudchange.rs"
 
 [[bin]]
+name = "buffered-baud"
+path = "./src/bin/buffered_baud.rs"
+
+[[bin]]
+name = "buffered-bauder"
+path = "./src/bin/buffered_bauder.rs"
+
+[[bin]]
 name = "reactiontime"
 path = "./src/bin/reactiontime.rs"
 
