@@ -3,7 +3,13 @@
 Q3 : BC327-40 
 Q2 : BC337-25
 
-Ready for tests. ( Not yet tested. )
+~~Ready for tests. ( Not yet tested. )~~
+
+Tested. (2026-dec-16)
+
+Works reliably at 2400 and 9600 baud; 19200 baud is not working yet (no device response at 19200 baud). 
+
+**Note:** signal levels are **inverted** relative to the original circuit (47k + 100 Ω + SFH7250).
 
 ![BC327-40 / BC337-25](https://raw.githubusercontent.com/villgzs/FreeMDU/refs/heads/hardware/hardware/veroboard/VERO_transistors.png)
 
