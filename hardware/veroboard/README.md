@@ -1,3 +1,5 @@
+[transistor interface](https://github.com/villgzs/FreeMDU/blob/hardware/hardware/veroboard/transistor-interface.md)
+
 # Transmitter design with LM358
 
 Transmission at 38400 baud without error (far from 2400 baud):
