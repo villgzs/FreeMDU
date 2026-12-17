@@ -200,7 +200,7 @@ impl<const N: usize> CircularBuffer<N> {
 }
 
 /// UART1 RX -> késleltetett USB TX
-static CIRC_BUF: CircularBuffer<BUFFER_SIZE> = CircularBuffer::new();
+static UART_BUF: CircularBuffer<BUFFER_SIZE> = CircularBuffer::new();
 /// USB RX -> UART1 TX (folyamatos vétel, a kiürítés megállítható)
 static USB_BUF: CircularBuffer<USB_BUFFER_SIZE> = CircularBuffer::new();
 /// Jelzés a bridge_task-nak: új adat érkezett az USB_BUF-ba
@@ -242,7 +242,7 @@ fn handle_uart_rx_byte(data: u8) {
         }
     }
 
-    let _ = CIRC_BUF.push(data, now);
+    let _ = UART_BUF.push(data, now);
 }
 
 /// Baudváltás: várakozás alatt is fogadjuk az UART RX-et (nyugta a host felé mehessen)
@@ -343,7 +343,7 @@ async fn led_task(mut led: Output<'static>) -> ! {
     }
 }
 
-/// Egy task: teljes Uart (baud apply_config!), USB→UART, UART→CIRC_BUF, probe, baudváltás
+/// Egy task: teljes Uart (baud apply_config!), USB→UART, UART→UART_BUF, probe, baudváltás
 #[embassy_executor::task]
 async fn bridge_task(mut uart: Uart<'static, Async>) {
     let mut uart_byte = [0u8; 1];
@@ -396,7 +396,7 @@ async fn bridge_task(mut uart: Uart<'static, Async>) {
                     send_probe(&mut uart).await;
                 }
             }
-            // UART RX -> host (CIRC_BUF)
+            // UART RX -> host (UART_BUF)
             Either::Second(Ok(1)) => handle_uart_rx_byte(uart_byte[0]),
             Either::Second(_) => {}
         }
@@ -408,12 +408,12 @@ async fn delayed_usb_tx_task(
     mut writer: esp_hal::usb::usb_serial_jtag::UsbSerialJtagTx<'static, Async>,
 ) {
     loop {
-        if let Some((data, timestamp)) = CIRC_BUF.peek() {
+        if let Some((data, timestamp)) = UART_BUF.peek() {
             LED_SIGNAL.signal(());
             let elapsed = Instant::now().duration_since(timestamp);
             if elapsed >= DELAY {
                 let _ = Write::write_all(&mut writer, core::slice::from_ref(&data)).await;
-                CIRC_BUF.pop();
+                UART_BUF.pop();
                 mark_activity();
             } else {
                 Timer::after(DELAY - elapsed).await;

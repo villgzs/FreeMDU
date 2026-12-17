@@ -53,7 +53,7 @@ const fn echo_window_for(baud: u32) -> u32 {
         }
         i += 1;
     }
-    11_000_000 / baud + ECHO_MARGIN_US
+    11_500_000 / baud + ECHO_MARGIN_US
 }
 
 static ECHO_WINDOW_US: AtomicU32 = AtomicU32::new(echo_window_for(UART_BAUD));
@@ -72,7 +72,7 @@ static PROBE_STARTED: AtomicBool = AtomicBool::new(false);
 // Baudváltás
 const SET_BAUD_FRAME_LEN: usize = 5;
 const WAIT_MULTIPLIER: u32 = 4;
-const BAUD_SAFETY: Duration = Duration::from_micros(1_000);
+const BAUD_SAFETY: Duration = Duration::from_micros(100);
 
 // Aktivitás / echo
 static LAST_TX_US: AtomicU32 = AtomicU32::new(0);

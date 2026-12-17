@@ -49,6 +49,18 @@ name = "buffered-bauder"
 path = "./src/bin/buffered_bauder.rs"
 
 [[bin]]
+name = "buffered-bauderr"
+path = "./src/bin/buffered_bauderr.rs"
+
+[[bin]]
+name = "buffered-bauderr-idle"
+path = "./src/bin/buffered_bauderr_idle.rs"
+
+[[bin]]
+name = "buffered-idle"
+path = "./src/bin/buffered_idle.rs"
+
+[[bin]]
 name = "reactiontime"
 path = "./src/bin/reactiontime.rs"
 
