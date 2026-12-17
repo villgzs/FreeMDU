@@ -37,7 +37,7 @@ static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 /// Kezdő UART sebesség
 const UART_BAUD: u32 = 2400;
 /// UART_BUF -> USB TX késleltetés
-const DELAY: Duration = Duration::from_micros(10);
+const DELAY: Duration = Duration::from_micros(50);
 
 const BUFFER_SIZE: usize = 64;
 const USB_BUFFER_SIZE: usize = 128;
@@ -452,7 +452,7 @@ fn handle_uart_rx_byte(data: u8) {
 
     // Baudváltás figyelése; a bájt ettől még továbbmegy az USB felé
     baud_on_rx(data);
-
+    mark_traffic();
     let _ = UART_BUF.push(data, now);
 }
 
@@ -703,7 +703,8 @@ async fn bridge_task(mut uart: Uart<'static, Async>) {
                 let elapsed = now_us().wrapping_sub(LAST_ACTIVITY_US.load(Ordering::Relaxed));
                 if matches!(probe, Probe::Off)
                     && elapsed >= IDLE_TIMEOUT_US
-                    && USB_BUF.peek().is_none()
+                    && USB_BUF.peek().is_none() 
+                    && UART_BUF.peek().is_none()
                 {
                     // A függő váltási kérelem, a tárolt érték és a keretablak törlése
                     baud_cancel();
@@ -760,7 +761,7 @@ async fn delayed_usb_tx_task(
                 Timer::after(DELAY - elapsed).await;
             }
         } else {
-            Timer::after(Duration::from_micros(1)).await;
+            Timer::after(Duration::from_micros(5)).await;
         }
     }
 }
