@@ -33,7 +33,7 @@ use esp_hal::{
 
 /// Diagnosztika be/ki. false esetén a teszt elemek a fordításkor kiesnek a kódból.
 /// (Rust-ban nincs #define; ez a const bool a megfelelője.)
-const DIAG_ENABLED: bool = true;
+const DIAG_ENABLED: bool = false;
 
 const LED_MIN_ON_DURATION: Duration = Duration::from_millis(10);
 static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
