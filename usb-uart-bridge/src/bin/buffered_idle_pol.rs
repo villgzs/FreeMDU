@@ -14,7 +14,7 @@ use embedded_io_async::{Read, Write};
 use esp_backtrace as _;
 use esp_hal::{
     gpio::interconnect::{InputSignal, OutputSignal},
-    gpio::{AnyPin, DriveMode, Output},
+    gpio::{AnyPin, DriveMode, Input, InputConfig, Level, Output, OutputConfig, Pull},
     ledc::{
         channel::{self, ChannelIFace},
         timer::{self, TimerIFace},
@@ -37,6 +37,25 @@ const DIAG_ENABLED: bool = false;
 
 const LED_MIN_ON_DURATION: Duration = Duration::from_millis(10);
 static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
+// --- Indulási polaritásmérés (TX GPIO1 -> RX GPIO0 visszahurkolt jelút) ---
+/// Mérések száma (felfutó és lefutó él felváltva, tehát fele-fele)
+const POLARITY_MEASUREMENTS: u32 = 100;
+/// Két mérés között eltelt idő
+const POLARITY_PERIOD: Duration = Duration::from_millis(10);
+/// Ennyi ideig várjuk az él megjelenését a bemeneten (µs)
+const POLARITY_EDGE_TIMEOUT_US: u64 = 200;
+/// Határértékek tizedmikroszekundumban: 8 µs és 10 µs
+const POLARITY_ON_LIMIT_X10: u32 = 80;
+const POLARITY_OFF_LIMIT_X10: u32 = 100;
+
+/// Indulási jelzés: a polaritás kijelzése villogási aránnyal, amíg nem jön USB adat
+static STARTUP_BLINK: AtomicBool = AtomicBool::new(false);
+/// A LED világító szakaszának aránya az 1 s-os periódusból (%)
+static STARTUP_DUTY_PCT: AtomicU8 = AtomicU8::new(50);
+/// Jelzés: megérkezett az első USB adat, a LED innentől a forgalmat jelzi
+static LED_STARTUP_DONE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+const STARTUP_BLINK_PERIOD_MS: u64 = 1000;
 
 /// Kezdő UART sebesség
 const UART_BAUD: u32 = 2400;
@@ -543,8 +562,110 @@ fn probe_end(evaluate: bool) {
 // Taskok
 // ============================================================================
 
+/// A mért átlagokból (tizedmikroszekundum) a polaritás eldöntése. true = invertálni kell.
+///  - on < 8 µs és off > 10 µs: invertált
+///  - on > 8 µs és off < 10 µs: nem invertált
+///  - egyéb eset: az első érték kisebb-e a másodiknál; egyenlőségnél az eddigi (invertált) működés
+fn decide_inverted(on_x10: u32, off_x10: u32) -> bool {
+    if on_x10 < POLARITY_ON_LIMIT_X10 && off_x10 > POLARITY_OFF_LIMIT_X10 {
+        true
+    } else if on_x10 > POLARITY_ON_LIMIT_X10 && off_x10 < POLARITY_OFF_LIMIT_X10 {
+        false
+    } else {
+        on_x10 <= off_x10
+    }
+}
+
+/// Indulási mérés: a GPIO1 (TX) kimenetet billentjük, és mérjük, mennyi idő alatt követi
+/// a GPIO0 (RX) bemenet a felfutó (on) és a lefutó (off) élt. Visszatérés: true, ha a soros
+/// jeleket invertálni kell.
+///
+/// A két pint csak a mérés idejére kölcsönözzük (unsafe steal, mint a LEDC-nél), a függvény
+/// végén eldobjuk őket, így utána az UART veszi át a GPIO0/GPIO1 singletonokat.
+async fn measure_polarity() -> bool {
+    let mut pin1 = Output::new(unsafe { AnyPin::steal(1) }, Level::Low, OutputConfig::default());
+    let pin0 = Input::new(
+        unsafe { AnyPin::steal(0) },
+        InputConfig::default().with_pull(Pull::None),
+    );
+
+    Timer::after(POLARITY_PERIOD).await; // a vonal megnyugszik
+
+    let mut sum_on: u32 = 0;
+    let mut n_on: u32 = 0;
+    let mut sum_off: u32 = 0;
+    let mut n_off: u32 = 0;
+    let mut high = false;
+
+    for _ in 0..POLARITY_MEASUREMENTS {
+        let target_high = !high;
+        let start = Instant::now();
+        let deadline = start + Duration::from_micros(POLARITY_EDGE_TIMEOUT_US);
+
+        if target_high {
+            pin1.set_high();
+        } else {
+            pin1.set_low();
+        }
+
+        // Az él megjelenésének várakozása (rövid, blokkoló mérés, mint a diagnosztikai programban)
+        while Instant::now() < deadline {
+            if pin0.is_high() == target_high {
+                let delta = Instant::now().duration_since(start).as_micros() as u32;
+                if target_high {
+                    sum_on += delta;
+                    n_on += 1;
+                } else {
+                    sum_off += delta;
+                    n_off += 1;
+                }
+                break;
+            }
+        }
+
+        high = target_high;
+        Timer::after(POLARITY_PERIOD).await;
+    }
+
+    pin1.set_low();
+
+    // Ha valamelyik élt egyszer sem láttuk, az eddigi (invertált) működést tartjuk meg
+    if n_on == 0 || n_off == 0 {
+        return true;
+    }
+    decide_inverted(sum_on * 10 / n_on, sum_off * 10 / n_off)
+}
+
 #[embassy_executor::task]
 async fn led_task(mut led: Output<'static>) -> ! {
+    // Indulási jelzés: a polaritás kijelzése 1 s-os periódusú villogással,
+    // amíg az USB felől nem érkezik adat (a LED aktív alacsony: set_low = világít)
+    if STARTUP_BLINK.load(Ordering::Relaxed) {
+        let duty = STARTUP_DUTY_PCT.load(Ordering::Relaxed) as u64;
+        let on_ms = STARTUP_BLINK_PERIOD_MS * duty / 100;
+        let off_ms = STARTUP_BLINK_PERIOD_MS - on_ms;
+
+        loop {
+            led.set_low();
+            if with_timeout(Duration::from_millis(on_ms), LED_STARTUP_DONE.wait())
+                .await
+                .is_ok()
+            {
+                break;
+            }
+            led.set_high();
+            if with_timeout(Duration::from_millis(off_ms), LED_STARTUP_DONE.wait())
+                .await
+                .is_ok()
+            {
+                break;
+            }
+        }
+        led.set_high();
+        LED_SIGNAL.reset(); // az indulás alatt felgyűlt jelzések törlése
+    }
+
+    // Normál működés: a LED a forgalmat jelzi
     loop {
         match with_timeout(LED_MIN_ON_DURATION, LED_SIGNAL.wait()).await {
             Ok(()) => led.set_low(),
@@ -562,6 +683,7 @@ async fn usb_rx_task(mut usb_rx: esp_hal::usb::usb_serial_jtag::UsbSerialJtagRx<
     loop {
         match Read::read(&mut usb_rx, &mut buf).await {
             Ok(n) if n > 0 => {
+                LED_STARTUP_DONE.signal(()); // az indulási villogás vége
                 for &b in &buf[..n] {
                     while !USB_BUF.push(b, Instant::now()) {
                         USB_DATA.signal(());
@@ -757,7 +879,7 @@ async fn bridge_task(mut uart: Uart<'static, Async>) {
                     probe_out_len = PROBE_PACKET.len();
                     probe_out_pos = 0;
                     probe = Probe::SendingQuery;
-                    continue;
+                    continue; // a kiürítő ciklus azonnal kiküldi
                 }
             }
         }
@@ -892,13 +1014,18 @@ async fn main(spawner: Spawner) {
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);
 
+    // Indulási polaritásmérés (100 mérés, 10 ms-onként): invertált-e a soros jelút
+    let inverted = measure_polarity().await;
+    STARTUP_DUTY_PCT.store(if inverted { 10 } else { 90 }, Ordering::Relaxed);
+    STARTUP_BLINK.store(true, Ordering::Relaxed);
+
     let usb = UsbSerialJtag::new(peripherals.USB_DEVICE).into_async();
     let (usb_rx, usb_tx) = usb.split();
 
     let uart = Uart::new(peripherals.UART1, uart_config(UART_BAUD))
         .unwrap()
-        .with_rx(InputSignal::from(peripherals.GPIO0).with_input_inverter(true))
-        .with_tx(OutputSignal::from(peripherals.GPIO1).with_output_inverter(true))
+        .with_rx(InputSignal::from(peripherals.GPIO0).with_input_inverter(inverted))
+        .with_tx(OutputSignal::from(peripherals.GPIO1).with_output_inverter(inverted))
         .into_async();
 
     // Nincs split: a teljes Uart a bridge_task-é (apply_config a baudváltáshoz)
