@@ -5,29 +5,29 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 // use core::sync::atomic::{AtomicBool, Ordering};
 use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_executor::Spawner;
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 // use embassy_sync::{
 //    blocking_mutex::raw::CriticalSectionRawMutex,
 //    signal::Signal,
 // };
-use embassy_time::{Duration, Instant, Timer, TimeoutError};
+use embassy_time::{Duration, Instant, TimeoutError, Timer};
 use embedded_io_async::{Read, Write};
+use esp_backtrace as _;
 use esp_hal::{
-    timer::timg::TimerGroup,
-    uart::{Config as UartConfig, Parity, Uart},
-    gpio::{AnyPin, Output, DriveMode},
-    gpio::interconnect::{InputSignal, OutputSignal,},
+    Async,
+    gpio::interconnect::{InputSignal, OutputSignal},
+    gpio::{AnyPin, DriveMode, Output},
     ledc::{
+        LSGlobalClkSource, Ledc, LowSpeed,
         channel::{self, ChannelIFace},
         timer::{self, TimerIFace},
-        LSGlobalClkSource, Ledc, LowSpeed,
     },
     time::Rate,
+    timer::timg::TimerGroup,
+    uart::{Config as UartConfig, Parity, Uart},
     usb::usb_serial_jtag::UsbSerialJtag,
-    Async,
 };
-use esp_backtrace as _;
 
 // Minimum LED on-time after each transmission
 const LED_MIN_ON_DURATION: Duration = Duration::from_millis(10);
@@ -37,26 +37,26 @@ static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 const BUFFER_SIZE: usize = 64;
 const UART_BAUD: u32 = 2400;
 
-/// Az UART → USB irányban alkalmazott késleltetés (ms).
-/// Állítsd a kívánt értékre.
+/// Delay applied in the UART -> USB direction (in microseconds, despite the typo in the original comment).
+/// Adjust to the desired value.
 const DELAY_US: u64 = 5;
 
-/// Egy bejegyzés a körkörös bufferben
+/// Single entry in the circular buffer
 struct TimedByte {
     data: u8,
     timestamp: Instant,
 }
 
-/// Körkörös buffer (no_std, lock-free, single-producer / single-consumer)
+/// Circular buffer (no_std, lock-free, single-producer / single-consumer)
 struct CircularBuffer {
     buf: [TimedByte; BUFFER_SIZE],
-    head: AtomicUsize, // író pozíció
-    tail: AtomicUsize, // olvasó pozíció
+    head: AtomicUsize, // write index
+    tail: AtomicUsize, // read index
 }
 
 impl CircularBuffer {
     const fn new() -> Self {
-        // Instant::now() nem konstans, ezért dummy értékkel inicializálunk
+        // Instant::now() is not const, so initialize with a dummy value
         const DUMMY: TimedByte = TimedByte {
             data: 0,
             timestamp: Instant::from_ticks(0),
@@ -68,17 +68,17 @@ impl CircularBuffer {
         }
     }
 
-    /// Új bájt berakása időbélyeggel (UART task hívja)
+    /// Push a new byte with a timestamp (called by the UART task)
     fn push(&self, byte: u8, now: Instant) -> bool {
         let head = self.head.load(Ordering::Relaxed);
         let next = (head + 1) % BUFFER_SIZE;
 
-        // Buffer tele van?
+        // Is the buffer full?
         if next == self.tail.load(Ordering::Acquire) {
             return false; // drop
         }
 
-        // Biztonságos, mert SPSC és a head/tail atomikus
+        // Safe because this is SPSC and head/tail are atomic
         unsafe {
             let ptr = self.buf.as_ptr() as *mut TimedByte;
             (*ptr.add(head)).data = byte;
@@ -89,7 +89,7 @@ impl CircularBuffer {
         true
     }
 
-    /// A legöregebb bejegyzés kiolvasása (nem törli még)
+    /// Read the oldest entry without removing it
     fn peek(&self) -> Option<(u8, Instant)> {
         let tail = self.tail.load(Ordering::Relaxed);
         let head = self.head.load(Ordering::Acquire);
@@ -104,7 +104,7 @@ impl CircularBuffer {
         }
     }
 
-    /// A legöregebb bejegyzés eldobása (után, hogy elküldtük)
+    /// Discard the oldest entry (after it has been sent)
     fn pop(&self) {
         let tail = self.tail.load(Ordering::Relaxed);
         let next = (tail + 1) % BUFFER_SIZE;
@@ -112,7 +112,7 @@ impl CircularBuffer {
     }
 }
 
-// Globális körkörös buffer
+// Global circular buffer
 static CIRC_BUF: CircularBuffer = CircularBuffer::new();
 
 static GOOUT: AtomicU8 = AtomicU8::new(0);
@@ -148,7 +148,7 @@ async fn usb_to_uart_task(
                     GOOUT.store(
                         GOOUT.load(Ordering::Relaxed).wrapping_add(1),
                         Ordering::Relaxed,
-                    );                    
+                    );
                 }
             }
             _ => {}
@@ -156,7 +156,7 @@ async fn usb_to_uart_task(
     }
 }
 
-/// UART → körkörös buffer (csak tárol, nem küld azonnal)
+/// UART -> circular buffer (stores only, does not send immediately)
 #[embassy_executor::task]
 async fn uart_rx_task(mut reader: esp_hal::uart::UartRx<'static, Async>) {
     let mut byte = [0u8; 1];
@@ -166,7 +166,7 @@ async fn uart_rx_task(mut reader: esp_hal::uart::UartRx<'static, Async>) {
             Ok(1) => {
                 let now = Instant::now();
 
-                // Echo-szűrés: ha még várunk echo-t, ne tegyük a bufferbe
+                // Echo filtering: skip buffering if still waiting for an echo
                 if COMEIN.load(Ordering::Relaxed) != GOOUT.load(Ordering::Relaxed) {
                     COMEIN.store(
                         COMEIN.load(Ordering::Relaxed).wrapping_add(1),
@@ -175,7 +175,7 @@ async fn uart_rx_task(mut reader: esp_hal::uart::UartRx<'static, Async>) {
                     continue;
                 }
 
-                // Berakjuk a körkörös bufferbe időbélyeggel
+                // Push into the circular buffer with a timestamp
                 let _ = CIRC_BUF.push(byte[0], now);
             }
             _ => {}
@@ -183,29 +183,28 @@ async fn uart_rx_task(mut reader: esp_hal::uart::UartRx<'static, Async>) {
     }
 }
 
-/// Körkörös buffer → USB (késleltetéssel)
+/// Circular buffer -> USB (with delay)
 #[embassy_executor::task]
 async fn delayed_usb_tx_task(
     mut writer: esp_hal::usb::usb_serial_jtag::UsbSerialJtagTx<'static, Async>,
 ) {
     loop {
         if let Some((data, timestamp)) = CIRC_BUF.peek() {
-            
             LED_SIGNAL.signal(());
-            
+
             let elapsed = Instant::now().duration_since(timestamp);
 
             if elapsed >= Duration::from_micros(DELAY_US) {
-                // Eltelt a késleltetés → küldjük
+                // Delay elapsed -> send
                 let _ = Write::write_all(&mut writer, core::slice::from_ref(&data)).await;
                 CIRC_BUF.pop();
             } else {
-                // Még nem telt el → várunk a hátralévő időt
+                // Delay not yet elapsed -> wait for the remaining time
                 let remaining = Duration::from_micros(DELAY_US) - elapsed;
                 Timer::after(remaining).await;
             }
         } else {
-            // Üres a buffer → kis szünet, hogy ne pörögjön feleslegesen
+            // Buffer is empty -> short pause to avoid busy spinning
             Timer::after(Duration::from_micros(10)).await;
         }
     }
@@ -214,9 +213,9 @@ async fn delayed_usb_tx_task(
 #[esp_rtos::main]
 async fn main(spawner: Spawner) {
     let peripherals = esp_hal::init(esp_hal::Config::default());
-    
+
     // =====================================================
-    // 100 kHz, 50% duty PWM a GPIO7-en (LEDC)
+    // 100 kHz, 50% duty PWM on GPIO7 (LEDC)
     // =====================================================
     {
         let mut ledc = Ledc::new(peripherals.LEDC);
@@ -231,10 +230,8 @@ async fn main(spawner: Spawner) {
             })
             .unwrap();
 
-        let mut channel0 = ledc.channel(
-            channel::Number::Channel0,
-            unsafe { AnyPin::steal(7) },
-        );
+        let mut channel0 =
+            ledc.channel(channel::Number::Channel0, unsafe { AnyPin::steal(7) });
         channel0
             .configure(channel::config::Config {
                 timer: &lstimer0,
@@ -261,13 +258,14 @@ async fn main(spawner: Spawner) {
         .into_async();
 
     let (uart_rx, uart_tx) = uart.split();
-    
+
     let led = usb_uart_bridge::new_status_led();
-    
-    // Három task:
-    // 1. USB → UART (eredeti)
-    // 2. UART → körkörös buffer (időbélyeggel)
-    // 3. körkörös buffer → USB (késleltetéssel)
+
+    // Tasks:
+    // 1. USB -> UART (original)
+    // 2. UART -> circular buffer (with timestamp)
+    // 3. Circular buffer -> USB (with delay)
+    // 4. Status LED
     spawner.spawn(usb_to_uart_task(usb_rx, uart_tx).unwrap());
     spawner.spawn(uart_rx_task(uart_rx).unwrap());
     spawner.spawn(delayed_usb_tx_task(usb_tx).unwrap());

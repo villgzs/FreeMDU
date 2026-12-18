@@ -72,6 +72,10 @@ path = "./src/bin/reactiontime.rs"
 name = "uartecho"
 path = "./src/bin/uartecho.rs"
 
+[[bin]]
+name = "analogtest"
+path = "./src/bin/analogtest.rs"
+
 [dependencies]
 embassy-futures = "0.1"
 esp-hal = { version = "~1.2.2", features = ["esp32c3", "log-04", "unstable"] }
@@ -95,6 +99,8 @@ critical-section = "1.2.0"
 static_cell      = "2.1.1"
 heapless         = "0.8"
 embassy-sync     = "0.6"
+
+nb = "1"
 
 
 # For fine tuning these settings, please refer to https://doc.rust-lang.org/cargo/reference/profiles.html

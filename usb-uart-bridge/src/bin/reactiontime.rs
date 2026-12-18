@@ -27,9 +27,9 @@ const LED_MIN_ON_DURATION: Duration = Duration::from_millis(10);
 
 static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
-/// 0 → 1 átmenet késleltetése (µs)
+/// Delay for the 0 -> 1 transition (µs)
 static DELTA_ON: AtomicU8 = AtomicU8::new(0);
-/// 1 → 0 átmenet késleltetése (µs)
+/// Delay for the 1 -> 0 transition (µs)
 static DELTA_OFF: AtomicU8 = AtomicU8::new(0);
 
 #[embassy_executor::task]
@@ -42,16 +42,16 @@ async fn led_task(mut led: Output<'static>) -> ! {
     }
 }
 
-/// GPIO1 másodpercenkénti állapotváltása
-/// - 0→1 átmenetnél méri a DELTA_ON értéket
-/// - 1→0 átmenetnél méri a DELTA_OFF értéket
+/// Toggles GPIO1 every second:
+/// - measures `DELTA_ON` on the 0 -> 1 transition
+/// - measures `DELTA_OFF` on the 1 -> 0 transition
 #[embassy_executor::task]
 async fn toggle_task(mut pin1: Output<'static>, pin0: Input<'static>) -> ! {
     let mut high = false;
 
     loop {
         if high {
-            // ========== 1 → 0 átmenet (falling edge) ==========
+            // ========== 1 -> 0 transition (falling edge) ==========
             let start = Instant::now();
             pin1.set_low();
 
@@ -73,7 +73,7 @@ async fn toggle_task(mut pin1: Output<'static>, pin0: Input<'static>) -> ! {
                 DELTA_OFF.store(255, Ordering::Relaxed); // timeout
             }
         } else {
-            // ========== 0 → 1 átmenet (rising edge) ==========
+            // ========== 0 -> 1 transition (rising edge) ==========
             let start = Instant::now();
             pin1.set_high();
 
@@ -98,15 +98,15 @@ async fn toggle_task(mut pin1: Output<'static>, pin0: Input<'static>) -> ! {
 
         high = !high;
 
-        // LED villanás
+        // Blink LED
         LED_SIGNAL.signal(());
 
         Timer::after(Duration::from_secs(1)).await;
     }
 }
 
-/// Másodpercenként elküldi mindkét delta értéket az USB Serial/JTAG-on
-/// Formátum: "on:42 off:37\r\n"
+/// Sends both delta values over USB Serial/JTAG once per second
+/// Format: "on:42 off:37\r\n"
 #[embassy_executor::task]
 async fn usb_tx_task(mut usb_tx: UsbSerialJtagTx<'static, Async>) -> ! {
     loop {
@@ -123,7 +123,7 @@ async fn usb_tx_task(mut usb_tx: UsbSerialJtagTx<'static, Async>) -> ! {
     }
 }
 
-/// "on:XX off:YY\r\n" formátum alloc nélkül
+/// Formats "on:XX off:YY\r\n" without heap allocations
 fn format_deltas(buf: &mut [u8; 24], on: u8, off: u8) -> &[u8] {
     let mut i = 0;
 
@@ -164,7 +164,7 @@ async fn main(spawner: Spawner) {
     let peripherals = esp_hal::init(esp_hal::Config::default());
 
     // =====================================================
-    // 100 kHz, 50% duty PWM a GPIO7-en (LEDC)
+    // 100 kHz, 50% duty PWM on GPIO7 (LEDC)
     // =====================================================
     {
         let mut ledc = Ledc::new(peripherals.LEDC);
@@ -200,7 +200,7 @@ async fn main(spawner: Spawner) {
     let (_usb_rx, usb_tx) = usb.split();
 
     // =====================================================
-    // GPIO1 = kimenet, GPIO0 = bemenet
+    // GPIO1 = output, GPIO0 = input
     // =====================================================
     let pin1 = Output::new(
         peripherals.GPIO1,

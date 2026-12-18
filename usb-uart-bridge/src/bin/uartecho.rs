@@ -25,11 +25,11 @@ const ECHO_TIMEOUT: Duration = Duration::from_millis(100);
 
 static LED_SIGNAL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
-// Állapot: 0 = még nincs adat, 1 = OK, 2 = timeout, 3 = eltérő adat érkezett
+// Status: 0 = no data yet, 1 = OK, 2 = timeout, 3 = mismatched data received
 static STATUS: AtomicU8 = AtomicU8::new(0);
 static TX_BYTE: AtomicU8 = AtomicU8::new(0);
 static RX_BYTE: AtomicU8 = AtomicU8::new(0);
-/// Küldéstől a vételig eltelt idő (µs)
+/// Elapsed time from transmit to receive (µs)
 static ECHO_US: AtomicU32 = AtomicU32::new(0);
 
 #[embassy_executor::task]
@@ -42,13 +42,13 @@ async fn led_task(mut led: Output<'static>) -> ! {
     }
 }
 
-/// Másodpercenként kiküld egy bájtot az UART1-en, és méri a visszhang megérkezéséig eltelt időt.
+/// Sends one byte per second over UART1 and measures echo round-trip time.
 #[embassy_executor::task]
 async fn echo_task(mut rx: UartRx<'static, Async>, mut tx: UartTx<'static, Async>) -> ! {
-    let mut counter: u8 = 0x30; // '0'-tól indul
+    let mut counter: u8 = 0x30; // Starts at '0'
 
     loop {
-        // Az esetleges régi bájtok kiürítése a vételi FIFO-ból
+        // Drain any stale bytes from the RX FIFO
         let mut dummy = [0u8; 1];
         while rx.read_ready() {
             let _ = rx.read(&mut dummy);
@@ -75,18 +75,18 @@ async fn echo_task(mut rx: UartRx<'static, Async>, mut tx: UartTx<'static, Async
 
         LED_SIGNAL.signal(());
 
-        // Következő bájt (nyomtatható ASCII tartományban marad)
+        // Next byte (stays within printable ASCII range)
         counter = if counter >= 0x7E { 0x30 } else { counter + 1 };
 
         Timer::after(Duration::from_secs(1)).await;
     }
 }
 
-/// Az eredmény kiírása az USB Serial/JTAG-on
+/// Prints the result over USB Serial/JTAG
 #[embassy_executor::task]
 async fn usb_tx_task(mut usb_tx: UsbSerialJtagTx<'static, Async>) -> ! {
     loop {
-        // Kicsit az echo_task után fut, hogy friss érték legyen
+        // Run slightly after echo_task so there is a fresh value
         Timer::after(Duration::from_millis(1000)).await;
 
         let status = STATUS.load(Ordering::Relaxed);
@@ -106,15 +106,15 @@ async fn usb_tx_task(mut usb_tx: UsbSerialJtagTx<'static, Async>) -> ! {
             3 => {
                 let _ = write!(
                     s,
-                    "tx:'{}' rx:'{}' ELTERO  echo(us):{}\r\n",
+                    "tx:'{}' rx:'{}' MISMATCH  echo(us):{}\r\n",
                     txb as char, rxb as char, us
                 );
             }
             2 => {
-                let _ = write!(s, "tx:'{}' TIMEOUT (nincs visszhang)\r\n", txb as char);
+                let _ = write!(s, "tx:'{}' TIMEOUT (no echo)\r\n", txb as char);
             }
             _ => {
-                let _ = write!(s, "varakozas...\r\n");
+                let _ = write!(s, "waiting...\r\n");
             }
         }
 
@@ -135,8 +135,8 @@ async fn main(spawner: Spawner) {
     let (_usb_rx, usb_tx) = usb.split();
 
     // =====================================================
-    // UART1: TX = GPIO1, RX = GPIO0, mindkét irány invertálva
-    // (alapállapotban a vonal alacsony, a start bit emeli magasra)
+    // UART1: TX = GPIO1, RX = GPIO0, both directions inverted
+    // (line is low when idle, start bit drives it high)
     // =====================================================
     let (_, tx_sig) = unsafe { peripherals.GPIO1.split() };
     let tx_pin = tx_sig.with_output_inverter(true);
