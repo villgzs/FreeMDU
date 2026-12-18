@@ -728,14 +728,14 @@ async fn bridge_task(mut uart: Uart<'static, Async>) {
 
         // 3b) IDLE állapot: slotok, kilépés
         if idle {
-            // USB adat érkezett: a megkezdett slot kitöltése után kilépünk
+            // USB adat érkezett: a futó probe befejezése után kilépünk
             if USB_BUF.peek().is_some() {
                 exit_pending = true;
             }
 
-            if matches!(probe, Probe::Off) && probe_out_len == 0 && now >= slot_end {
+            if matches!(probe, Probe::Off) && probe_out_len == 0 {
                 if exit_pending {
-                    // A slot kitöltve: vissza a normál állapotba, az USB_BUF adatai mehetnek
+                    // A probe lezárult: vissza a normál állapotba, az USB_BUF adatai mehetnek
                     idle = false;
                     exit_pending = false;
                     IDLE_MODE.store(false, Ordering::Release);
@@ -744,19 +744,21 @@ async fn bridge_task(mut uart: Uart<'static, Async>) {
                     continue;
                 }
 
-                // Következő slot: új probe
-                slot_end = slot_end + IDLE_PROBE_PERIOD;
-                if slot_end <= now {
-                    slot_end = now + IDLE_PROBE_PERIOD;
-                }
+                if now >= slot_end {
+                    // Következő slot: új probe (a 200 ms-os ütem változatlan)
+                    slot_end = slot_end + IDLE_PROBE_PERIOD;
+                    if slot_end <= now {
+                        slot_end = now + IDLE_PROBE_PERIOD;
+                    }
 
-                PROBE_RX_COUNT.store(0, Ordering::Relaxed);
-                PROBE_OK.store(false, Ordering::Release);
-                probe_out[..PROBE_PACKET.len()].copy_from_slice(PROBE_PACKET);
-                probe_out_len = PROBE_PACKET.len();
-                probe_out_pos = 0;
-                probe = Probe::SendingQuery;
-                continue; // a kiürítő ciklus azonnal kiküldi
+                    PROBE_RX_COUNT.store(0, Ordering::Relaxed);
+                    PROBE_OK.store(false, Ordering::Release);
+                    probe_out[..PROBE_PACKET.len()].copy_from_slice(PROBE_PACKET);
+                    probe_out_len = PROBE_PACKET.len();
+                    probe_out_pos = 0;
+                    probe = Probe::SendingQuery;
+                    continue;
+                }
             }
         }
 
