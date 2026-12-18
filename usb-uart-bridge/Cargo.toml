@@ -61,6 +61,10 @@ name = "buffered-idle"
 path = "./src/bin/buffered_idle.rs"
 
 [[bin]]
+name = "buffered-idle-pol"
+path = "./src/bin/buffered_idle_pol.rs"
+
+[[bin]]
 name = "reactiontime"
 path = "./src/bin/reactiontime.rs"
 
