@@ -4,13 +4,10 @@ mod session;
 mod table;
 mod worker;
 
-use crate::{
-    session::Session,
-    worker::{Response, Worker},
-};
+use crate::{session::Session, worker::Response};
 use anyhow::{Context, Result};
 use clap::Parser;
-use freemdu::serial::{self, Port};
+use freemdu::serial::{self, NativePort};
 use futures::{StreamExt, future::FutureExt};
 use ratatui::{
     DefaultTerminal,
@@ -25,8 +22,11 @@ use ratatui::{
 #[derive(Parser, Debug)]
 #[command(version, about)]
 struct Args {
-    /// Serial port path (e.g. /dev/ttyACM0)
+    /// Serial port path (e.g. /dev/ttyACM0).
     serial_port: String,
+    /// Maximum baud rate for device communication (e.g. 19200 baud).
+    #[arg(short, long, value_name = "RATE", default_value = "2400")]
+    max_baud_rate: u32,
 }
 
 #[derive(Default, Debug)]
@@ -36,9 +36,14 @@ struct App {
 }
 
 impl App {
-    async fn run(&mut self, port: Port, term: &mut DefaultTerminal) -> Result<()> {
+    async fn run(
+        &mut self,
+        port: NativePort,
+        max_baud_rate: u32,
+        term: &mut DefaultTerminal,
+    ) -> Result<()> {
         let mut events = EventStream::new();
-        let mut rx = Worker::start(port);
+        let (mut rx, mut worker) = worker::spawn(port, max_baud_rate);
 
         while !self.should_exit {
             // Draw terminal widgets
@@ -52,13 +57,14 @@ impl App {
                 }
             })?;
 
-            // Handle terminal events and worker responses
+            // Handle terminal events and worker responses/errors
             tokio::select! {
                 Some(evt) = events.next().fuse() => self
                     .handle_event(&evt?).context("Failed to handle event")?,
                 Some(resp) = rx.recv() => self
                     .handle_worker_response(resp)
                     .context("Failed to handle worker response")?,
+                res = &mut worker => res?.context("Failed to run worker")?,
             }
         }
 
@@ -157,7 +163,9 @@ async fn main() -> Result<()> {
     let args = Args::parse();
     let port = serial::open(&args.serial_port).context("Failed to open serial port")?;
     let mut term = ratatui::init();
-    let res = App::default().run(port, &mut term).await;
+    let res = App::default()
+        .run(port, args.max_baud_rate, &mut term)
+        .await;
 
     ratatui::restore();
 

@@ -9,19 +9,19 @@ use std::{
 #[derive(Parser, Debug)]
 #[command(version, about)]
 struct Args {
-    /// Start address (hex format, e.g. `0x0000_0000`)
+    /// Start address (hex format, e.g. `0x0000_0000`).
     #[arg(short, long, value_parser = parse_hex, default_value = "0x0000_0000")]
     start: u32,
-
-    /// End address (hex format, e.g. `0x0000_ffff`)
+    /// End address (hex format, e.g. `0x0000_ffff`).
     #[arg(short, long, value_parser = parse_hex, default_value = "0x0000_ffff")]
     end: u32,
-
-    /// Output filename
+    /// Output filename.
     #[arg(short, long, default_value = "memory_dump.bin")]
     output: String,
-
-    /// Serial port path (e.g. /dev/ttyACM0)
+    /// Maximum baud rate for device communication (e.g. 19200 baud).
+    #[arg(short, long, value_name = "RATE", default_value = "2400")]
+    max_baud_rate: u32,
+    /// Serial port path (e.g. /dev/ttyACM0).
     serial_port: String,
 }
 
@@ -40,7 +40,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let args = Args::parse();
 
     let mut port = freemdu::serial::open(&args.serial_port)?;
-    let mut dev = freemdu::device::connect(&mut port).await?;
+    let mut intf = freemdu::legacy::connect(&mut port, args.max_baud_rate)
+        .await?
+        .into_interface();
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -52,7 +54,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     for addr in (args.start + offset..=args.end).step_by(0x80) {
         println!("Reading memory address {addr:08x}");
 
-        let data: [u8; 0x80] = dev.interface().read_memory(addr).await?;
+        let data: [u8; 0x80] = intf.read_memory(addr).await?;
 
         file.write_all(&data)?;
     }

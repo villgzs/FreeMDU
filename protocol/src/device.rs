@@ -4,9 +4,6 @@
 //! such as washing machines, tumble dryers, and coffee machines.
 //! The trait abstracts over differences between devices, providing
 //! a unified interface for querying properties and triggering actions.
-//!
-//! Use the [`connect`] function to automatically select the correct device
-//! implementation based on the devices's software ID.
 
 pub mod id2088;
 pub mod id218;
@@ -20,22 +17,20 @@ pub mod id605;
 pub mod id629;
 pub(super) mod utils;
 
-use crate::{Error as ProtocolError, Interface, Read, Write};
 use alloc::{boxed::Box, string::String};
 use core::{
     fmt::{Display, Formatter},
-    num::TryFromIntError,
     time::Duration,
 };
 
-/// A specialized [`Result`] type for [`Device`] operations.
+/// Result type for [`Device`] operations.
 ///
-/// Uses [`Error<E>`] as the error variant, which can include port-specific errors.
+/// Uses [`Error<E>`] as the error variant, which can include protocol-specific errors.
 pub type Result<T, E> = core::result::Result<T, Error<E>>;
 
 /// Error type for [`Device`] operations.
 ///
-/// The generic parameter `E` allows the error type to carry a port-specific error.
+/// The generic parameter `E` allows the error type to carry a protocol-specific error.
 ///
 /// This enum is marked `#[non_exhaustive]` to allow for future variants.
 #[non_exhaustive]
@@ -53,8 +48,8 @@ pub enum Error<E> {
     UnknownProperty,
     /// An unrecognized device action was requested.
     UnknownAction,
-    /// Generic diagnostic protocol error.
-    Protocol(ProtocolError<E>),
+    /// Internal protocol error.
+    Protocol(E),
 }
 
 impl<E: core::error::Error> Display for Error<E> {
@@ -73,27 +68,9 @@ impl<E: core::error::Error> Display for Error<E> {
 
 impl<E: core::error::Error> core::error::Error for Error<E> {}
 
-impl<E> From<ProtocolError<E>> for Error<E> {
-    fn from(err: ProtocolError<E>) -> Self {
+impl<E> From<E> for Error<E> {
+    fn from(err: E) -> Self {
         Self::Protocol(err)
-    }
-}
-
-impl<E> From<TryFromIntError> for Error<E> {
-    fn from(_err: TryFromIntError) -> Self {
-        Self::UnexpectedMemoryValue
-    }
-}
-
-impl<E> From<bitflags::parser::ParseError> for Error<E> {
-    fn from(_err: bitflags::parser::ParseError) -> Self {
-        Self::InvalidArgument
-    }
-}
-
-impl<E> From<strum::ParseError> for Error<E> {
-    fn from(_err: strum::ParseError) -> Self {
-        Self::InvalidArgument
     }
 }
 
@@ -323,21 +300,16 @@ impl From<Fault> for Value {
 
 /// Trait implemented by all supported devices.
 ///
-/// Provides asynchronous access to device properties and actions
-/// over a diagnostic port that implements [`Read`] and [`Write`].
+/// Provides access to device properties and actions.
 ///
 /// This trait is sealed and cannot be implemented outside this crate.
-///
-/// # Errors
-///
-/// - [`Error::Protocol`] for any errors during diagnostic communication.
 ///
 /// # Examples
 ///
 /// ```no_run
-/// # async fn example() -> freemdu::device::Result<(), freemdu::serial::PortError> {
+/// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 /// let mut port = freemdu::serial::open("/dev/ttyACM0")?;
-/// let mut dev = freemdu::device::connect(&mut port).await?;
+/// let mut dev = freemdu::legacy::connect(&mut port, 2400).await?;
 ///
 /// for prop in dev.properties() {
 ///     let val = dev.query_property(prop).await?;
@@ -348,21 +320,9 @@ impl From<Fault> for Value {
 /// # }
 /// ```
 #[async_trait::async_trait(?Send)]
-pub trait Device<P: Read + Write>: private::Sealed {
-    /// Connects to the device via the specified port.
-    ///
-    /// This is an associated function and does not require an existing device instance.
-    /// Returns an instance of the device on success.
-    ///
-    /// # Errors
-    ///
-    /// - [`Error::UnknownSoftwareId`] if the implementation is not compatible
-    ///   with the device's software ID.
-    ///
-    /// See the [`Device`] documentation for other errors.
-    async fn connect(port: P) -> Result<Self, P::Error>
-    where
-        Self: Sized;
+pub trait Device: private::Sealed {
+    /// Protocol-specific error.
+    type Error;
 
     /// Returns the device's software ID.
     fn software_id(&self) -> u16;
@@ -389,7 +349,7 @@ pub trait Device<P: Read + Write>: private::Sealed {
     /// - [`Error::UnknownProperty`] if the device does not support the specified property.
     ///
     /// See the [`Device`] documentation for other errors.
-    async fn query_property(&mut self, prop: &Property) -> Result<Value, P::Error>;
+    async fn query_property(&mut self, prop: &Property) -> Result<Value, Self::Error>;
 
     /// Triggers a specified action.
     ///
@@ -408,126 +368,9 @@ pub trait Device<P: Read + Write>: private::Sealed {
         &mut self,
         action: &Action,
         param: Option<&str>,
-    ) -> Result<(), P::Error>;
-
-    /// Returns a mutable reference to the underlying diagnostic interface.
-    fn interface(&mut self) -> &mut Interface<P>;
-}
-
-/// Connects to a device asynchronously, based on the detected software ID.
-///
-/// Returns a boxed [`Device`] implementation on success.
-///
-/// # Errors
-///
-/// - [`Error::UnknownSoftwareId`] if the device's software ID is not recognized
-///   by any supported implementation.
-/// - [`Error::Protocol`] for any other errors during diagnostic communication.
-///
-/// # Examples
-///
-/// ```no_run
-/// # async fn example() -> freemdu::device::Result<(), freemdu::serial::PortError> {
-/// let mut port = freemdu::serial::open("/dev/ttyACM0")?;
-/// let mut dev = freemdu::device::connect(&mut port).await?;
-///
-/// println!("{}, software ID {}", dev.kind(), dev.software_id());
-/// # Ok(())
-/// # }
-/// ```
-pub async fn connect<'a, P: 'a + Read + Write>(
-    port: P,
-) -> Result<Box<dyn Device<P> + 'a>, P::Error> {
-    let mut intf = Interface::new(port);
-    let id = intf.query_software_id().await?;
-
-    match id {
-        id218::compatible_software_ids!() => {
-            Ok(Box::new(id218::WashingMachine::initialize(intf, id).await?) as Box<dyn Device<P>>)
-        }
-        id324::compatible_software_ids!() => {
-            Ok(Box::new(id324::WashingMachine::initialize(intf, id).await?) as Box<dyn Device<P>>)
-        }
-        id360::compatible_software_ids!() => {
-            Ok(Box::new(id360::WashingMachine::initialize(intf, id).await?) as Box<dyn Device<P>>)
-        }
-        id419::compatible_software_ids!() => {
-            Ok(Box::new(id419::WashingMachine::initialize(intf, id).await?) as Box<dyn Device<P>>)
-        }
-        id469::compatible_software_ids!() => {
-            Ok(Box::new(id469::WashingMachine::initialize(intf, id).await?) as Box<dyn Device<P>>)
-        }
-        id517::compatible_software_ids!() => {
-            Ok(Box::new(id517::Glasswasher::initialize(intf, id).await?) as Box<dyn Device<P>>)
-        }
-        id605::compatible_software_ids!() => {
-            Ok(Box::new(id605::Dishwasher::initialize(intf, id).await?) as Box<dyn Device<P>>)
-        }
-        id629::compatible_software_ids!() => {
-            Ok(Box::new(id629::WashingMachine::initialize(intf, id).await?) as Box<dyn Device<P>>)
-        }
-        id2088::compatible_software_ids!() => {
-            Ok(Box::new(id2088::WashingMachine::initialize(intf, id).await?) as Box<dyn Device<P>>)
-        }
-        id2895::compatible_software_ids!() => {
-            Ok(Box::new(id2895::WashingMachine::initialize(intf, id).await?) as Box<dyn Device<P>>)
-        }
-        _ => Err(Error::UnknownSoftwareId(id)),
-    }
+    ) -> Result<(), Self::Error>;
 }
 
 mod private {
     pub trait Sealed {}
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::tests::init_logger;
-    use alloc::collections::vec_deque::VecDeque;
-    use core::convert::Infallible;
-
-    #[tokio::test]
-    async fn connect_to_device() -> Result<(), Infallible> {
-        init_logger();
-
-        let mut deque = VecDeque::from([0x00, 0x75, 0x02, 0x77, 0x00, 0x00, 0x00, 0x00]);
-
-        {
-            let dev = connect(&mut deque).await?;
-
-            assert_eq!(dev.software_id(), 629, "software ID should be correct");
-            assert_eq!(
-                dev.kind(),
-                DeviceKind::WashingMachine,
-                "device kind should be correct"
-            );
-        }
-
-        assert_eq!(
-            deque,
-            [
-                0x11, 0x00, 0x00, 0x02, 0x13, 0x00, 0x20, 0xea, 0x43, 0x00, 0x4d, 0x32, 0x02, 0x1f,
-                0x00, 0x53, 0x40, 0xc2, 0x02, 0x01, 0x05, 0x01, 0x01,
-            ],
-            "deque contents should be correct"
-        );
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn error_unknown_software_id() -> Result<(), Infallible> {
-        init_logger();
-
-        let mut deque = VecDeque::from([0x00, 0xff, 0xff, 0xfe, 0x00, 0x00]);
-        let res = connect(&mut deque).await;
-
-        assert!(
-            matches!(res, Err(Error::UnknownSoftwareId(0xffff))),
-            "result should be unknown software ID error"
-        );
-
-        Ok(())
-    }
 }

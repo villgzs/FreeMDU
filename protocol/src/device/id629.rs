@@ -2,15 +2,22 @@
 //!
 //! Supports appliances with software ID 629, which typically use an EDPL 126-B board or similar.
 //!
-//! A washing machine instance can be obtained using [`WashingMachine::connect`],
+//! A washing machine instance can be obtained using [`WashingMachine::initialize`],
 //! giving access to all device-specific methods the appliance offers.
 //!
-//! Alternatively, use [`device::connect`](crate::device::connect) to automatically detect
+//! Alternatively, use [`legacy::connect`](crate::legacy::connect) to automatically detect
 //! the device's software ID and return an appropriate device instance.
 
-use crate::device::{
-    Action, ActionKind, ActionParameters, Date, Device, DeviceKind, Error, Fault, Interface,
-    Property, PropertyKind, Result, Value, private, utils,
+use crate::{
+    Port,
+    device::{
+        Action, ActionKind, ActionParameters, Date, Device, DeviceKind, Error, Fault, Property,
+        PropertyKind, Value, private, utils,
+    },
+    legacy::{
+        LegacyDevice, Result,
+        diagnostic::{self, BaudRate, Interface},
+    },
 };
 use alloc::{
     boxed::Box,
@@ -18,7 +25,6 @@ use alloc::{
 };
 use bitflags_derive::{FlagsDebug, FlagsDisplay, FlagsFromStr};
 use core::{str, time::Duration};
-use embedded_io_async::{Read, Write};
 use strum::{Display, EnumString, FromRepr, VariantNames};
 
 macro_rules! compatible_software_ids {
@@ -26,7 +32,7 @@ macro_rules! compatible_software_ids {
         629
     };
 }
-pub(super) use compatible_software_ids;
+pub(crate) use compatible_software_ids;
 
 const PROP_SERIAL_NUMBER: Property = Property {
     kind: PropertyKind::General,
@@ -543,11 +549,15 @@ pub struct WashingMachine<P> {
     software_id: u16,
 }
 
-impl<P: Read + Write> WashingMachine<P> {
-    pub(crate) async fn initialize(
-        mut intf: Interface<P>,
-        software_id: u16,
-    ) -> Result<Self, P::Error> {
+impl<P: Port> WashingMachine<P> {
+    /// Initializes the diagnostic session and constructs a machine instance.
+    ///
+    /// The software ID must be compatible with this device implementation.
+    pub async fn initialize(mut intf: Interface<P>, software_id: u16) -> Result<Self, P::Error> {
+        if !matches!(software_id, compatible_software_ids!()) {
+            return Err(Error::UnknownSoftwareId(software_id));
+        }
+
         intf.unlock_read_access(0x43ea).await?;
         intf.unlock_full_access(0x1f02).await?;
 
@@ -857,7 +867,9 @@ impl<P: Read + Write> WashingMachine<P> {
         // However, this timer is only active if bit 5 at address 0x0078 is set.
         let duty: u8 = self.intf.read_memory(0x02b9).await?;
 
-        Ok((u16::from(duty) * 100 / 0xff).try_into()?)
+        (u16::from(duty) * 100 / 0xff)
+            .try_into()
+            .map_err(|_| Error::UnexpectedMemoryValue)
     }
 
     /// Queries the target speed of the drum motor.
@@ -905,21 +917,21 @@ impl<P: Read + Write> WashingMachine<P> {
     }
 }
 
+impl<P: Port> LegacyDevice for WashingMachine<P> {
+    type Port = P;
+
+    fn max_baud_rate(&self) -> BaudRate {
+        BaudRate::Baud9600
+    }
+
+    fn into_interface(self: Box<Self>) -> Interface<Self::Port> {
+        self.intf
+    }
+}
+
 #[async_trait::async_trait(?Send)]
-impl<P: Read + Write> Device<P> for WashingMachine<P> {
-    async fn connect(port: P) -> Result<Self, P::Error> {
-        let mut intf = Interface::new(port);
-        let id = intf.query_software_id().await?;
-
-        match id {
-            compatible_software_ids!() => Self::initialize(intf, id).await,
-            _ => Err(Error::UnknownSoftwareId(id)),
-        }
-    }
-
-    fn interface(&mut self) -> &mut Interface<P> {
-        &mut self.intf
-    }
+impl<P: Port> Device for WashingMachine<P> {
+    type Error = diagnostic::Error<P::Error>;
 
     fn software_id(&self) -> u16 {
         self.software_id
@@ -1039,11 +1051,17 @@ impl<P: Read + Write> Device<P> for WashingMachine<P> {
     ) -> Result<(), P::Error> {
         match *action {
             ACTION_SET_PROGRAM_OPTIONS => match param {
-                Some(s) => self.set_program_options(s.parse()?).await,
+                Some(s) => {
+                    self.set_program_options(s.parse().map_err(|_| Error::InvalidArgument)?)
+                        .await
+                }
                 None => Err(Error::InvalidArgument),
             },
             ACTION_SET_PROGRAM_SPIN_SETTING => match param {
-                Some(s) => self.set_program_spin_setting(s.parse()?).await,
+                Some(s) => {
+                    self.set_program_spin_setting(s.parse().map_err(|_| Error::InvalidArgument)?)
+                        .await
+                }
                 None => Err(Error::InvalidArgument),
             },
             ACTION_START_PROGRAM => match param {
